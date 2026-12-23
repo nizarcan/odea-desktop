@@ -487,7 +487,7 @@ pub(super) fn settings(v: &Paint<'_>) -> El {
                     .child(
                         v.button(&v.tr(mark("How to make a theme")), false, |s, tx| {
                             s.dispatch(
-                                Action::OpenUrl("https://nizarcan.github.io/odea-desktop/settings-and-files/#custom-themes".into()),
+                                Action::OpenUrl("https://github.com/nizarcan/odea-desktop/blob/main/docs/_reference/settings-and-files.md#custom-themes".into()),
                                 tx,
                             )
                         })

@@ -18,13 +18,13 @@ labels:
 sources:
 - README.md
 - CONTRIBUTING.md
-- CHANGELOG.md
+- PACKAGING.md
 - docs/_guide/*.md
 - docs/_reference/*.md
 - src/*.rs
 documentation:
-  docs/_guide/*.md: https://nizarcan.github.io/odea-desktop/%{name}/
-  docs/_reference/*.md: https://nizarcan.github.io/odea-desktop/%{name}/
+  docs/_guide/*.md: https://github.com/nizarcan/odea-desktop/blob/main/docs/_guide/%{name}.md
+  docs/_reference/*.md: https://github.com/nizarcan/odea-desktop/blob/main/docs/_reference/%{name}.md
 replies:
   version: Which version are you using?
   reproduction: What are the shortest steps that reproduce this?
