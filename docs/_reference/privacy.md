@@ -46,6 +46,7 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
 - **Sync journal:** state `sync/<account hash>.json` and its `.json.favorites` sibling hold pending values, small item metadata, original listen timestamps, up to 10,000 cached favorites and
   10,000 recently confirmed ratings. Up to 10,000 pending entries; each file is capped at 16 MiB. Retained across sign-out and never reused
   by another account.
+- **Stream buffers:** memory only. Up to 96 MiB of recently streamed audio, discarded on stop, sign-out and quit.
 - **Stream cache:** cache directory `streams/` holds disposable 256 KiB audio blocks and a SHA-256 digest index under hashed account, server, song, format,
   quality and offset keys. Off by default; 1 GiB default limit, 128 MiB to 8 GiB. Entries older than seven days are discarded on startup or
   next use. Retained across sign-out but not reusable by another account.

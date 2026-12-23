@@ -2,9 +2,34 @@
 //! Network reads and cache persistence run on a bounded read-ahead thread so
 //! jitter or disk writes never stall audio decoding.
 use super::*;
+use std::collections::VecDeque;
+use std::sync::{
+    Condvar,
+    atomic::{AtomicU8, AtomicU64, Ordering},
+};
+use std::time::Duration;
 
-const FORWARD_QUEUE_BLOCKS: usize = READ_AHEAD_BLOCKS;
+const BLOCK: u64 = memory::BLOCK;
+const CANCEL_POLL: Duration = Duration::from_millis(20);
+const FORWARD_QUEUE_BLOCKS: usize = 16;
 const FORWARD_CHUNK: usize = 64 * 1024;
+
+fn check_generation(
+    current: &AtomicU64,
+    generation: u64,
+    guard: Option<&AtomicU8>,
+) -> io::Result<()> {
+    if current.load(Ordering::Acquire) != generation
+        || guard.is_some_and(|g| g.load(Ordering::Acquire) == 0)
+    {
+        Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "Playback was replaced.",
+        ))
+    } else {
+        Ok(())
+    }
+}
 
 #[derive(Default)]
 struct ForwardAhead {
@@ -36,7 +61,7 @@ pub(crate) struct ForwardSource {
 impl ForwardSource {
     #[cfg(test)]
     pub fn open(
-        http: reqwest::blocking::Client,
+        http: &StreamHttp,
         url: reqwest::Url,
         current: Arc<AtomicU64>,
         generation: u64,
@@ -45,7 +70,7 @@ impl ForwardSource {
         Self::open_cached(http, url, current, generation, guard, None)
     }
     pub(crate) fn open_cached(
-        http: impl Into<StreamHttp>,
+        http: &StreamHttp,
         url: reqwest::Url,
         current: Arc<AtomicU64>,
         generation: u64,
@@ -71,7 +96,6 @@ impl ForwardSource {
             });
         }
         let response = http
-            .into()
             .client()?
             .get(url)
             .send()
@@ -316,11 +340,9 @@ mod tests {
                 }
             });
             let current = Arc::new(AtomicU64::new(1));
-            let http =
-                crate::navidrome::api::Client::stream_client(&crate::settings::ProxyConfig::Off)
-                    .unwrap();
+            let http = StreamHttp::new(crate::settings::ProxyConfig::Off);
             let mut source = ForwardSource::open(
-                http,
+                &http,
                 reqwest::Url::parse(&server.url).unwrap(),
                 current.clone(),
                 1,
@@ -350,12 +372,10 @@ mod tests {
                     b"failed",
                 )
             });
-            let http =
-                crate::navidrome::api::Client::stream_client(&crate::settings::ProxyConfig::Off)
-                    .unwrap();
+            let http = StreamHttp::new(crate::settings::ProxyConfig::Off);
             assert!(
                 ForwardSource::open(
-                    http,
+                    &http,
                     reqwest::Url::parse(&server.url).unwrap(),
                     Arc::new(AtomicU64::new(1)),
                     1,

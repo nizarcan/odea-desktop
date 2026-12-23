@@ -5,6 +5,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+pub type Ranges = Arc<std::sync::Mutex<Vec<(u64, u64)>>>;
+
 pub struct Server {
     pub url: String,
     stop: Arc<AtomicBool>,
@@ -13,6 +15,56 @@ pub struct Server {
 
 impl Server {
     pub fn spawn(mut respond: impl FnMut(&str) -> Vec<u8> + Send + 'static) -> Self {
+        Self::listen(move |request, mut socket| {
+            let _ = socket.write_all(&respond(&request));
+        })
+    }
+
+    /// Serves every connection on its own thread, so a body can stall while
+    /// later requests are answered.
+    pub fn streaming(
+        serve: impl Fn(&str, &mut std::net::TcpStream) + Send + Sync + 'static,
+    ) -> Self {
+        let serve = Arc::new(serve);
+        Self::listen(move |request, mut socket| {
+            let serve = serve.clone();
+            std::thread::spawn(move || serve(&request, &mut socket));
+        })
+    }
+
+    /// Serves one file by byte range and records every range, end exclusive.
+    pub fn ranges(file: Vec<u8>) -> (Self, Ranges) {
+        let log = Ranges::default();
+        let seen = log.clone();
+        let server = Self::streaming(move |request, socket| {
+            let range = request
+                .lines()
+                .find_map(|line| {
+                    let line = line.to_ascii_lowercase();
+                    let (start, end) = line.strip_prefix("range: bytes=")?.split_once('-')?;
+                    Some((
+                        start.parse::<usize>().ok()?,
+                        end.trim().parse::<usize>().ok()?,
+                    ))
+                })
+                .expect("a range request");
+            let end = (range.1 + 1).min(file.len());
+            seen.lock().unwrap().push((range.0 as u64, end as u64));
+            let _ = socket.write_all(&response(
+                "206 Partial Content",
+                &format!(
+                    "Content-Range: bytes {}-{}/{}\r\n",
+                    range.0,
+                    end - 1,
+                    file.len()
+                ),
+                &file[range.0..end],
+            ));
+        });
+        (server, log)
+    }
+
+    fn listen(mut serve: impl FnMut(String, std::net::TcpStream) + Send + 'static) -> Self {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
@@ -54,8 +106,7 @@ impl Server {
                         if socket.read_exact(&mut request[header_length..]).is_err() {
                             continue;
                         }
-                        let response = respond(std::str::from_utf8(&request).unwrap());
-                        let _ = socket.write_all(&response);
+                        serve(String::from_utf8(request).unwrap(), socket);
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                         std::thread::sleep(std::time::Duration::from_millis(2))

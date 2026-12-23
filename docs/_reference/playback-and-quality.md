@@ -9,14 +9,27 @@ nav_order: 25
 
 ## Stream transport
 
-- Two fixed decoder workers serve the playing occurrence and one prepared successor. At most the playing occurrence and one queued successor
-  download.
-- Original audio uses 256 KiB HTTP byte ranges with at most 4 MiB queued ahead, plus the current block and one in-flight request (4.5 MiB
-  per occurrence). At most one resolved next occurrence is prepared; preparation never skips a pending album.
-- Streamed audio stays in memory unless **Audio cache** is enabled. Pausing cancels the prepared successor while the playing track's bounded reserve
-  fills. Queue edits cancel obsolete preparation; stop and sign-out discard buffered audio. Stream requests keep a 15-second deadline.
-- Each read checks cancellation; cancellation interrupts decoder waits without waiting for an in-flight HTTP deadline. Blocked HTTP reads
-  retain their 15-second request deadline. Only bounded PCM and HTTP buffers remain in memory.
+- Two fixed decoder workers serve the playing occurrence and one prepared successor; preparation never skips a pending album.
+- `stream/memory.rs` keeps the bytes of recent songs in 256 KiB blocks, 96 MiB in total. A decoder source is only a cursor, so rewinding,
+  seeking inside buffered audio, resuming and Next onto the prepared song send no request for bytes already held.
+- Songs nobody reads leave first, oldest first. A file over the budget plays through a sliding window that keeps its first 1 MiB and
+  about 10 MiB behind the reader.
+- Stop, sign-out, account changes and quitting discard every buffered byte and end every download.
+
+| Original audio | Bytes |
+| --- | --- |
+| First HTTP range of a song | 1 MiB |
+| Following ranges | 5 MiB, ending before bytes already in memory or in the disk cache |
+| First range after a jump to missing audio | 512 KiB, then growing back to 5 MiB |
+| Read-ahead of the playing song | Up to 20 MiB, refilled with whole 5 MiB ranges |
+| Read-ahead of the prepared song | About 20 seconds, between 1 and 5 MiB, until it plays |
+
+- Blocks are playable as they arrive, before their response completes. A read waiting for audio more than 1 MiB away abandons the
+  current response instead of waiting for it.
+- Downloads belong to the song. Replacing a source on a seek keeps its request; without a reader it ends within two seconds.
+- Reads check cancellation every 20 ms and never wait for HTTP. Connecting is limited to 8 seconds and each network read to 15 seconds.
+- An interrupted response resumes after the bytes it delivered. An error is shown once a request delivers nothing; pressing Play retries
+  and keeps the buffered bytes. Audio the decoder rejects, or a file that changed on the server, is downloaded again.
 
 ## Quality and transcoding
 

@@ -1,6 +1,26 @@
 use super::*;
 use symphonia::core::io::MediaSource;
 
+fn open_original(url: reqwest::Url) -> HttpSource {
+    HttpSource::open(
+        &Buffers::new(super::super::stream::StreamHttp::new(
+            crate::settings::ProxyConfig::Off,
+        )),
+        "song",
+        Request {
+            url,
+            ticket: Ticket {
+                current: Arc::new(AtomicU64::new(1)),
+                generation: 1,
+                guard: None,
+            },
+            cache: None,
+            reserve: 0,
+        },
+    )
+    .unwrap()
+}
+
 pub(super) fn track(generation: u64, from: u64) -> Arc<Track> {
     Arc::new(Track {
         decoded: Default::default(),
@@ -252,14 +272,7 @@ fn local_navidrome_stream_decodes_and_seeks() {
     });
     drop(runtime);
     for position in [0.0, 5.0] {
-        let source = HttpSource::open(
-            client.clone(),
-            Client::stream_client(&crate::settings::ProxyConfig::Off).unwrap(),
-            song.id.clone(),
-            Arc::new(AtomicU64::new(1)),
-            1,
-        )
-        .unwrap();
+        let source = open_original(client.stream_url(&song.id));
         let eq = crate::eq::shared();
         let mut count = 0;
         let mut peak = 0.0f32;
@@ -524,13 +537,13 @@ fn local_navidrome_quality_decodes_seeks_and_reconnects() {
                 .unwrap();
             assert!(plan.seekable);
             let current = Arc::new(AtomicU64::new(1));
-            let http = Client::stream_client(&crate::settings::ProxyConfig::Off).unwrap();
+            let http = super::super::stream::StreamHttp::new(crate::settings::ProxyConfig::Off);
             let source: Box<dyn MediaSource> = if plan.ranged {
-                Box::new(HttpSource::open_url(http, plan.url, current, 1, None).unwrap())
+                Box::new(open_original(plan.url))
             } else {
                 Box::new(
                     super::super::stream::forward::ForwardSource::open(
-                        http, plan.url, current, 1, None,
+                        &http, plan.url, current, 1, None,
                     )
                     .unwrap(),
                 )
@@ -706,7 +719,7 @@ fn downloaded_audio_decodes_and_seeks_without_any_network_or_output_device() {
     let (requests, mut received) = tokio::sync::mpsc::unbounded_channel();
     let resolver =
         super::super::backend::StreamResolver::new(requests, available.clone(), Default::default());
-    let stream_http = super::super::stream::StreamHttp::new(ProxyConfig::Off);
+    let buffers = Buffers::new(super::super::stream::StreamHttp::new(ProxyConfig::Off));
     for offset in [0., 0.1, 0.5] {
         let mut next = track(1, 1);
         let details = Arc::get_mut(&mut next).unwrap();
@@ -721,7 +734,7 @@ fn downloaded_audio_decodes_and_seeks_without_any_network_or_output_device() {
         };
         decode_job(
             &job,
-            &stream_http,
+            &buffers,
             &Arc::new(AtomicU64::new(1)),
             &resolver,
             &|_| {},
@@ -737,7 +750,7 @@ fn downloaded_audio_decodes_and_seeks_without_any_network_or_output_device() {
         assert_eq!(actual, expected);
     }
     assert!(
-        !stream_http.is_initialized(),
+        !buffers.http.is_initialized(),
         "local audio never builds a blocking HTTP client"
     );
     assert!(
@@ -758,7 +771,7 @@ fn downloaded_audio_decodes_and_seeks_without_any_network_or_output_device() {
     assert!(
         decode_job(
             &job,
-            &stream_http,
+            &buffers,
             &Arc::new(AtomicU64::new(1)),
             &resolver,
             &|_| {}
@@ -767,4 +780,196 @@ fn downloaded_audio_decodes_and_seeks_without_any_network_or_output_device() {
         .contains("not downloaded")
     );
     std::fs::remove_dir_all(root).unwrap();
+}
+
+/// Runs decoder jobs against one loopback server, without an output device.
+struct Decoding {
+    client: Client,
+    buffers: Buffers,
+    resolver: super::super::backend::StreamResolver,
+    current: Arc<AtomicU64>,
+    song: Song,
+}
+
+impl Decoding {
+    fn new(server: &str, song: Song) -> Self {
+        let proxy = crate::settings::ProxyConfig::Off;
+        let (requests, _) = tokio::sync::mpsc::unbounded_channel();
+        Self {
+            client: Client::new(server, "fixture", "fixture-only".into(), &proxy).unwrap(),
+            buffers: Buffers::new(super::super::stream::StreamHttp::new(proxy)),
+            resolver: super::super::backend::StreamResolver::new(
+                requests,
+                Default::default(),
+                Default::default(),
+            ),
+            current: Arc::new(AtomicU64::new(1)),
+            song,
+        }
+    }
+
+    /// Decodes at most `blocks` PCM blocks as a new playback of the song.
+    fn play(&self, position: f64, prepared: bool, blocks: usize) -> Result<Vec<f32>, String> {
+        let chain = if prepared {
+            self.current.load(Ordering::Acquire)
+        } else {
+            self.current.fetch_add(1, Ordering::AcqRel) + 1
+        };
+        let mut next = track(chain, chain);
+        let details = Arc::get_mut(&mut next).unwrap();
+        details.song = self.song.clone();
+        details.offset = position;
+        details.gate = Arc::new(std::sync::atomic::AtomicU8::new(if prepared {
+            1
+        } else {
+            2
+        }));
+        let (samples, receive) = mpsc::sync_channel(1);
+        let job = DecodeJob {
+            chain,
+            track: next,
+            client: self.client.clone(),
+            samples,
+        };
+        std::thread::scope(|scope| {
+            let decoder = scope.spawn(move || {
+                decode_job(&job, &self.buffers, &self.current, &self.resolver, &|_| {})
+            });
+            let mut pcm = Vec::new();
+            for block in receive.iter().take(blocks) {
+                pcm.extend(block.unwrap());
+            }
+            drop(receive);
+            decoder.join().unwrap().map(|()| pcm)
+        })
+    }
+}
+
+fn long_wav(seconds: u32) -> Vec<u8> {
+    let second = &wav(RATE, 2)[44..];
+    let mut bytes = wav(RATE, 2)[..44].to_vec();
+    bytes.extend(second.repeat(seconds as usize));
+    let size = bytes.len() as u32;
+    bytes[4..8].copy_from_slice(&(size - 8).to_le_bytes());
+    bytes[40..44].copy_from_slice(&(size - 44).to_le_bytes());
+    bytes
+}
+
+#[test]
+fn next_and_seek_decode_from_the_bytes_the_prepared_song_downloaded() {
+    let audio = long_wav(60);
+    let (server, ranges) = crate::navidrome::test_server::Server::ranges(audio.clone());
+    let decoding = Decoding::new(
+        &server.url,
+        Song {
+            id: "next".into(),
+            suffix: "wav".into(),
+            size: Some(audio.len() as u64),
+            duration: 60.0,
+            ..Default::default()
+        },
+    );
+    decoding.play(0.0, true, 25).unwrap();
+    let started = decoding.play(0.0, false, usize::MAX).unwrap();
+    assert_eq!(started.len(), 60 * RATE as usize * 2);
+    let requests = ranges.lock().unwrap().clone();
+    let mut held = requests.clone();
+    held.sort();
+    assert!(
+        held.windows(2).all(|pair| pair[0].1 <= pair[1].0),
+        "no byte is downloaded twice: {requests:?}"
+    );
+    for position in [59.0, 30.0, 0.5] {
+        let sought = decoding.play(position, false, 5).unwrap();
+        let start = (position * f64::from(RATE)) as usize * 2;
+        assert_eq!(sought, started[start..start + sought.len()]);
+    }
+    assert_eq!(*ranges.lock().unwrap(), requests);
+}
+
+#[test]
+fn undecodable_audio_is_downloaded_again_by_the_next_load() {
+    let (server, ranges) = crate::navidrome::test_server::Server::ranges(vec![0; 9000]);
+    let decoding = Decoding::new(
+        &server.url,
+        Song {
+            id: "damaged".into(),
+            suffix: "wav".into(),
+            ..Default::default()
+        },
+    );
+    for load in 1..=2 {
+        let error = decoding.play(0.0, false, 1).unwrap_err();
+        assert!(error.contains("could not be opened"), "{error}");
+        assert_eq!(ranges.lock().unwrap().len(), load);
+    }
+}
+
+#[test]
+fn a_download_error_is_reported_with_its_reason_instead_of_a_decoding_error() {
+    let audio = long_wav(30);
+    let server = crate::navidrome::test_server::Server::spawn(move |request| {
+        if request.contains("bytes=0-") {
+            let end = 1024 * 1024;
+            crate::navidrome::test_server::response(
+                "206 Partial Content",
+                &format!("Content-Range: bytes 0-{}/{}\r\n", end - 1, audio.len()),
+                &audio[..end],
+            )
+        } else {
+            crate::navidrome::test_server::response("503 Service Unavailable", "", b"")
+        }
+    });
+    let decoding = Decoding::new(
+        &server.url,
+        Song {
+            id: "unreachable".into(),
+            suffix: "wav".into(),
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        decoding.play(20.0, false, 1).unwrap_err(),
+        "The server refused audio playback (HTTP 503)."
+    );
+}
+
+#[test]
+fn stopping_the_player_discards_buffered_songs() {
+    let (server, ranges) = crate::navidrome::test_server::Server::ranges(vec![7; 9000]);
+    let (requests, _) = tokio::sync::mpsc::unbounded_channel();
+    let player = Player::spawn(
+        crate::settings::ProxyConfig::Off,
+        super::super::backend::StreamResolver::new(
+            requests,
+            Default::default(),
+            Default::default(),
+        ),
+        crate::eq::shared(),
+        crate::vis::AudioTap::new(),
+        Arc::new(|_| {}),
+    );
+    let open = || {
+        HttpSource::open(
+            &player.buffers,
+            "song",
+            Request {
+                url: reqwest::Url::parse(&server.url).unwrap(),
+                ticket: Ticket {
+                    current: Arc::new(AtomicU64::new(1)),
+                    generation: 1,
+                    guard: None,
+                },
+                cache: None,
+                reserve: 0,
+            },
+        )
+        .unwrap()
+    };
+    drop(open());
+    drop(open());
+    assert_eq!(ranges.lock().unwrap().len(), 1);
+    player.send(Command::Stop);
+    drop(open());
+    assert_eq!(ranges.lock().unwrap().len(), 2);
 }

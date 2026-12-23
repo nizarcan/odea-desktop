@@ -33,6 +33,15 @@ impl Lease {
         let record = &state.entries.get(&self.0.id)?.record;
         record.complete().then_some(record.length).flatten()
     }
+    /// Start of the first whole-block range stored after `position`.
+    pub(crate) fn next_block(&self, position: u64) -> Option<u64> {
+        let state = self.0.cache.0.lock().unwrap_or_else(|p| p.into_inner());
+        let blocks = &state.entries.get(&self.0.id)?.record.blocks;
+        blocks
+            .range(position + 1..)
+            .map(|(start, _)| *start)
+            .find(|start| start.is_multiple_of(BLOCK as u64))
+    }
     pub(crate) fn read(&self, position: u64, maximum: usize) -> Option<Vec<u8>> {
         let (start, expected_len, expected_sha, path) = {
             let state = self.0.cache.0.lock().unwrap_or_else(|p| p.into_inner());

@@ -1223,6 +1223,18 @@ impl Client {
             .build()
             .map_err(network_error)
     }
+
+    /// Like `stream_client`, for requests that can be abandoned mid-body.
+    pub(super) fn download_client(
+        proxy: &crate::settings::ProxyConfig,
+    ) -> Result<reqwest::Client, String> {
+        crate::http::client_builder(proxy)?
+            .connect_timeout(Duration::from_secs(8))
+            .read_timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(network_error)
+    }
 }
 
 fn user_role(user: &serde_json::Value, role: &str) -> Option<bool> {

@@ -1,7 +1,10 @@
 //! Bounded decoding workers and one continuous device source for queued tracks.
 use super::api::{Client, Song};
 use super::quality::Quality;
-use super::stream::HttpSource;
+use super::stream::{
+    HttpSource,
+    memory::{Buffers, Request, Ticket, reserve},
+};
 use rodio::Source;
 use std::collections::VecDeque;
 use std::sync::{
@@ -126,6 +129,7 @@ pub struct Player {
     commands: mpsc::Sender<(u64, Command)>,
     current: Arc<AtomicU64>,
     preparation: Arc<Preparation>,
+    buffers: Buffers,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 impl Player {
@@ -139,13 +143,13 @@ impl Player {
         let (commands, receive) = mpsc::channel();
         let current = Arc::new(AtomicU64::new(0));
         let preparation = Arc::new(Preparation::default());
-        let stream_http = super::stream::StreamHttp::new(proxy);
+        let buffers = Buffers::new(super::stream::StreamHttp::new(proxy));
         // Two fixed workers: one playing occurrence and at most one candidate.
         // A slow cancelled HTTP request cannot create an unbounded worker pool.
         let jobs = std::array::from_fn(|worker| {
             let (send, work) = mpsc::channel::<DecodeJob>();
             let failures = commands.clone();
-            let stream_http = stream_http.clone();
+            let buffers = buffers.clone();
             let resolver = resolver.clone();
             let notify = notify.clone();
             let current = current.clone();
@@ -160,7 +164,7 @@ impl Player {
                             continue;
                         }
                         if let Err(message) =
-                            decode_job(&job, &stream_http, &current, &resolver, &*notify)
+                            decode_job(&job, &buffers, &current, &resolver, &*notify)
                             && job.valid(&current)
                         {
                             // A paused current occurrence is not pulling PCM.
@@ -200,6 +204,7 @@ impl Player {
             commands,
             current,
             preparation,
+            buffers,
             thread: Some(thread),
         }
     }
@@ -224,6 +229,7 @@ impl Player {
             }
             Command::Stop | Command::Shutdown => {
                 self.current.store(0, Ordering::Release);
+                self.buffers.clear();
             }
             _ => {}
         }
@@ -255,7 +261,7 @@ impl DecodeJob {
 }
 fn decode_job(
     job: &DecodeJob,
-    stream_http: &super::stream::StreamHttp,
+    buffers: &Buffers,
     current: &Arc<AtomicU64>,
     resolver: &super::backend::StreamResolver,
     notify: &dyn Fn(Event),
@@ -300,6 +306,7 @@ fn decode_job(
         }
     };
     let mut cache_lease = None;
+    let mut buffered = None;
     let source: Box<dyn symphonia::core::io::MediaSource> = if let Some(path) = local {
         Box::new(std::fs::File::open(path).map_err(
             |_| "The downloaded file is unavailable. Download it again or remove its local copy.",
@@ -312,24 +319,30 @@ fn decode_job(
             plan.ranged,
             job.track.offset,
         );
-        let cache = resolver.cached(key, !plan.ranged);
+        let cache = resolver.cached(key.clone(), !plan.ranged);
         cache_lease = cache.clone();
         if plan.ranged {
-            Box::new(
-                HttpSource::open_cached(
-                    stream_http.clone(),
-                    plan.url,
-                    current.clone(),
-                    job.chain,
-                    Some(job.track.gate.clone()),
+            let source = HttpSource::open(
+                buffers,
+                &key,
+                Request {
+                    url: plan.url,
+                    ticket: Ticket {
+                        current: current.clone(),
+                        generation: job.chain,
+                        guard: Some(job.track.gate.clone()),
+                    },
                     cache,
-                )
-                .map_err(|e| e.to_string())?,
+                    reserve: reserve(job.track.song.size, job.track.song.duration),
+                },
             )
+            .map_err(|e| e.to_string())?;
+            buffered = Some((key, source.failure()));
+            Box::new(source)
         } else {
             Box::new(
                 super::stream::forward::ForwardSource::open_cached(
-                    stream_http.clone(),
+                    &buffers.http,
                     plan.url,
                     current.clone(),
                     job.chain,
@@ -376,11 +389,16 @@ fn decode_job(
         consume,
     )
     .map_err(|message| {
-        if job.valid(current)
-            && let Some(cache) = cache_lease
-        {
-            cache.invalidate();
+        let interrupted = buffered.as_ref().and_then(|(_, failure)| failure.get());
+        if interrupted.is_none() && job.valid(current) {
+            if let Some(cache) = cache_lease {
+                cache.invalidate();
+            }
+            if let Some((key, _)) = &buffered {
+                buffers.forget(key);
+            }
         }
+        let message = interrupted.cloned().unwrap_or(message);
         if let Some(bitrate) = job.track.quality.kbps() {
             format!("MP3 at up to {bitrate} kbps could not play: {message}")
         } else {

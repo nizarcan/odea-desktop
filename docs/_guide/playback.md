@@ -38,7 +38,7 @@ Choose **Settings → Streaming quality**. [Downloads](offline.md) always use Or
 
 | Mode | Requirements and limits |
 | --- | --- |
-| Original | Server and proxy must honor HTTP byte ranges. Odea reads up to 4 MiB ahead per track for the current song and one successor. |
+| Original | Server and proxy must honor HTTP byte ranges. Odea reads up to 20 MiB ahead for the current song and about 20 seconds of the next one. Seeking inside that audio is immediate. |
 | MP3 | Choose a ceiling of 64, 128, 192 or 320 kbps. The server must support conversion. Streams can have unknown lengths. |
 
 Switching quality preserves position and pause state when the server supports seeking.

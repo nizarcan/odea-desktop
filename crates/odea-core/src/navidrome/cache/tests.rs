@@ -2,7 +2,10 @@ use super::*;
 use crate::{
     navidrome::{
         api::Client,
-        stream::HttpSource,
+        stream::{
+            HttpSource, StreamHttp,
+            memory::{Buffers, Request, Ticket},
+        },
         test_server::{Server, response},
     },
     settings::ProxyConfig,
@@ -46,27 +49,56 @@ fn local_navidrome_original_and_converted_streams_replay_complete_cached_bytes()
             } else {
                 plan.url.clone()
             };
-            let http = Client::stream_client(&ProxyConfig::Off).unwrap();
+            let http = StreamHttp::new(ProxyConfig::Off);
             let generation = Arc::new(AtomicU64::new(1));
             let mut source: Box<dyn Read> = if plan.ranged {
-                Box::new(
-                    HttpSource::open_cached(http, url, generation, 1, None, Some(lease)).unwrap(),
-                )
+                Box::new(open_original(url, lease))
             } else {
                 Box::new(
-                    ForwardSource::open_cached(http, url, generation, 1, None, Some(lease))
+                    ForwardSource::open_cached(&http, url, generation, 1, None, Some(lease))
                         .unwrap(),
                 )
             };
             let mut bytes = Vec::new();
             source.read_to_end(&mut bytes).unwrap();
             assert!(!bytes.is_empty());
+            eventually("a complete entry", || {
+                let lease = f.cache.open(key.clone(), !plan.ranged).unwrap();
+                lease.complete_length().is_some()
+            });
             if replay {
                 assert_eq!(bytes, expected);
             } else {
                 expected = bytes;
             }
         }
+    }
+}
+
+fn open_original(url: reqwest::Url, lease: Lease) -> HttpSource {
+    HttpSource::open(
+        &Buffers::new(StreamHttp::new(ProxyConfig::Off)),
+        "song",
+        Request {
+            url,
+            ticket: Ticket {
+                current: Arc::new(AtomicU64::new(1)),
+                generation: 1,
+                guard: None,
+            },
+            cache: Some(lease),
+            reserve: 0,
+        },
+    )
+    .unwrap()
+}
+
+/// Memory serves a block before the download worker writes it to disk.
+fn eventually(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(Instant::now() < deadline, "never saw: {what}");
+        std::thread::sleep(Duration::from_millis(2));
     }
 }
 
@@ -261,15 +293,7 @@ fn replay_and_seek_use_fetched_ranges_without_another_audio_request() {
     let bytes: Vec<_> = (0..BLOCK * 3 + 45).map(|i| (i % 251) as u8).collect();
     let server = range_server(bytes.clone(), count.clone());
     for pass in 0..2 {
-        let mut source = HttpSource::open_cached(
-            Client::stream_client(&ProxyConfig::Off).unwrap(),
-            reqwest::Url::parse(&server.url).unwrap(),
-            Arc::new(AtomicU64::new(1)),
-            1,
-            None,
-            Some(f.open("a")),
-        )
-        .unwrap();
+        let mut source = open_original(reqwest::Url::parse(&server.url).unwrap(), f.open("a"));
         let mut read = Vec::new();
         source.read_to_end(&mut read).unwrap();
         assert_eq!(read, bytes);
@@ -278,10 +302,12 @@ fn replay_and_seek_use_fetched_ranges_without_another_audio_request() {
         source.read_exact(&mut read).unwrap();
         assert_eq!(&read, &bytes[19..41]);
         if pass == 0 {
-            assert_eq!(count.load(Ordering::SeqCst), 4);
+            eventually("a complete entry", || {
+                f.open("a").complete_length().is_some()
+            });
         }
+        assert_eq!(count.load(Ordering::SeqCst), 1);
     }
-    assert_eq!(count.load(Ordering::SeqCst), 4);
 }
 
 #[test]
@@ -298,7 +324,7 @@ fn converted_bodies_replay_only_after_eof_and_offsets_do_not_share_partial_data(
     });
     let open = |cache| {
         ForwardSource::open_cached(
-            Client::stream_client(&ProxyConfig::Off).unwrap(),
+            &StreamHttp::new(ProxyConfig::Off),
             reqwest::Url::parse(&server.url).unwrap(),
             Arc::new(AtomicU64::new(1)),
             1,
@@ -341,15 +367,7 @@ fn clearing_an_active_stream_preserves_later_playback_and_seek() {
     let count = Arc::new(AtomicUsize::new(0));
     let data: Vec<_> = (0..BLOCK * 2 + 39).map(|i| (i % 251) as u8).collect();
     let server = range_server(data.clone(), count);
-    let mut source = HttpSource::open_cached(
-        Client::stream_client(&ProxyConfig::Off).unwrap(),
-        reqwest::Url::parse(&server.url).unwrap(),
-        Arc::new(AtomicU64::new(1)),
-        1,
-        None,
-        Some(f.open("a")),
-    )
-    .unwrap();
+    let mut source = open_original(reqwest::Url::parse(&server.url).unwrap(), f.open("a"));
     let mut prefix = [0; 29];
     source.read_exact(&mut prefix).unwrap();
     f.cache.configure(
@@ -389,20 +407,14 @@ fn cache_write_failure_leaves_streaming_and_other_entries_usable() {
     std::fs::create_dir(storage::block_path(&path, 0)).unwrap(); // Atomic replacement failure.
     let data = vec![9; BLOCK / 2];
     let server = range_server(data.clone(), Arc::new(AtomicUsize::new(0)));
-    let mut source = HttpSource::open_cached(
-        Client::stream_client(&ProxyConfig::Off).unwrap(),
-        reqwest::Url::parse(&server.url).unwrap(),
-        Arc::new(AtomicU64::new(1)),
-        1,
-        None,
-        Some(cache),
-    )
-    .unwrap();
+    let mut source = open_original(reqwest::Url::parse(&server.url).unwrap(), cache);
     let mut read = Vec::new();
     source.read_to_end(&mut read).unwrap();
     assert_eq!(read, data);
     assert_eq!(kept.read(0, 4).unwrap(), b"kept");
-    assert!(f.cache.0.lock().unwrap().error.is_some());
+    eventually("the write failure", || {
+        f.cache.0.lock().unwrap().error.is_some()
+    });
 }
 
 #[test]

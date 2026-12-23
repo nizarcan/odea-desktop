@@ -25,7 +25,7 @@ Odea plays manually queued songs before the remaining tracks in the active album
 - Natural handoff advances current track, position, visualization and listening occurrence at the output sample boundary.
 - Repeat One gets a new listening occurrence while retaining the same queue entry.
 - An unresolved album holds its position; preparation never jumps over it.
-- Pause and queue edits invalidate prepared audio.
+- Pause and queue edits invalidate prepared audio. Its downloaded bytes stay in the [shared buffers](playback-and-quality.md#stream-transport).
 - Seek, explicit Next, new selection and sign-out invalidate the entire old output chain.
 - A cancelled candidate cannot pop a newly edited queue head.
 - If the next track is still buffering, the playback clock waits for audio.
