@@ -319,18 +319,6 @@ struct Instance {
 }
 
 #[cfg(target_os = "linux")]
-impl Instance {
-    fn queue(&self, command: ControlCommand) {
-        answer(
-            Request::Command(command),
-            &self.commands,
-            &self.now_playing,
-            &self.waker,
-        );
-    }
-}
-
-#[cfg(target_os = "linux")]
 #[zbus::interface(name = "io.github.nizarcan.Odea.Instance")]
 impl Instance {
     /// One verb, as on the loopback socket elsewhere, without its prefix.
