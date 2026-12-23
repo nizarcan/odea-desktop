@@ -19,7 +19,8 @@ Library reads share request slots and a navigation cancellation group. Paged que
 - This covers Home's recent plays, Favorites, the playlist list (including **Add to playlist**), and playlist, artist and album pages.
 - The 64 most recently left playlist, artist and album pages stay in memory. Signing out or reconnecting drops them.
 - A failed refresh keeps the held page, and the next visit asks again. A playlist or artist deleted on the server is reported as unavailable.
-- A playlist edit sent from Odea expires that playlist and the playlist list.
+- A confirmed playlist edit updates the held page and list. An append to a playlist that is not open, or an edit without a known outcome,
+  makes the next visit read that playlist.
 - A biography, similar artists and appearances last the session unless the page is reloaded.
 
 ## Albums, songs, genres and artists

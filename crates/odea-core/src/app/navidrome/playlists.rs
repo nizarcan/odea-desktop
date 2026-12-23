@@ -65,9 +65,26 @@ pub struct State {
     pub deleting: Option<Playlist>,
     // Keep local intent visible until a read actually observes it.
     overlays: HashMap<String, Option<Playlist>>,
+    /// Overlays the server acknowledged. They only guard against reads that started earlier.
+    confirmed: HashSet<String>,
+    /// Acknowledged edits, and how many preceded the last list request.
+    edits: u64,
+    asked: u64,
     readback: Option<(Page, Instant)>,
     backoff: u32,
     creation: u64,
+}
+
+impl State {
+    /// A page read that started after the acknowledgement is the newer truth.
+    pub(super) fn observed(&mut self, page: Option<&Page>) {
+        if let Some(Page::Playlist(id)) = page
+            && let Some(id) = super::decode(id)
+            && self.confirmed.remove(&id)
+        {
+            self.overlays.remove(&id);
+        }
+    }
 }
 
 impl App {
@@ -151,6 +168,7 @@ impl App {
             owner: owner.clone(),
             readonly: Some(!writable),
             changed: None,
+            song_count: Some(songs.len()),
         })
     }
 
@@ -187,6 +205,7 @@ impl App {
                     return;
                 }
                 state.destinations_loading = self.client.is_some();
+                state.asked = state.edits;
                 if state.destinations.get().is_none() {
                     state.destinations = Loadable::Loading;
                 }
@@ -312,13 +331,34 @@ impl App {
         let rollback = self
             .current_playlist()
             .filter(|p| Some(p.id.as_str()) == edit.id());
+        let page_fresh = self.presentation.navidrome_search.collection_age.fresh();
         let state = &mut self.presentation.navidrome_playlists;
         let job = state.jobs.len();
         let temporary = matches!(edit, Edit::Create { .. }).then(|| {
             state.creation = state.creation.wrapping_add(1);
             format!("odea-pending:{}:{}", self.session, state.creation)
         });
-        if let Some((id, preview)) = preview(&edit, rollback.as_ref(), temporary.as_deref()) {
+        let mut task = Task::new(edit);
+        let known = state.all.as_ref().filter(|_| state.age.fresh());
+        match &task.edit {
+            Edit::Create { .. } => {
+                task.existing = known.map(|all| all.iter().map(|p| p.id.clone()).collect());
+            }
+            Edit::Append { id, .. } => {
+                task.count = match &rollback {
+                    Some(page) => page_fresh.then_some(page.songs.len()),
+                    None => known
+                        .and_then(|all| all.iter().find(|p| &p.id == id))
+                        .and_then(|p| p.song_count),
+                };
+            }
+            _ => {}
+        }
+        if let Some((id, preview)) = preview(&task.edit, rollback.as_ref(), temporary.as_deref()) {
+            if task.count.is_some() {
+                task.expected = preview.clone();
+            }
+            state.confirmed.remove(&id);
             if temporary.is_some() && state.list.get().is_none() {
                 state.list = Loadable::Loaded(Vec::new());
             }
@@ -326,7 +366,7 @@ impl App {
         }
         state.jobs.push(Job {
             name,
-            task: Task::new(edit),
+            task,
             pending: false,
             error: None,
             dismissed: false,
@@ -371,7 +411,7 @@ impl App {
                 session: self.session,
                 job,
                 client: client.clone(),
-                task,
+                task: Box::new(task),
             });
         }
     }
@@ -398,6 +438,7 @@ impl App {
         if let Page::Playlist(id) = &page
             && let Some(id) = super::decode(id)
             && state.overlays.contains_key(&id)
+            && !state.confirmed.contains(&id)
             && !state
                 .jobs
                 .iter()
@@ -501,6 +542,7 @@ impl App {
             self.populate_demo_playlists(&[]);
             return;
         }
+        state.asked = state.edits;
         if let Some(client) = &self.client {
             self.backend.send(Request::PlaylistLibrary {
                 session: self.session,
@@ -524,7 +566,12 @@ impl App {
         });
         state.list = Loadable::Loaded(owner.visible(&all));
         state.all = Some(all);
-        state.age = super::fresh::Age::now();
+        if state.asked == state.edits {
+            state.age = super::fresh::Age::now();
+            for id in state.confirmed.drain() {
+                state.overlays.remove(&id);
+            }
+        }
     }
 
     pub(super) fn playlists_event(&mut self, event: Event) {
@@ -574,21 +621,30 @@ impl App {
                 j.pending = false;
                 j.task = *task;
                 j.error = result.as_ref().err().cloned();
+                let appended = match &j.task.edit {
+                    Edit::Append { songs, .. } => songs.len(),
+                    _ => 0,
+                };
                 if result.is_ok() {
                     j.task.release_data();
                 }
                 if j.task.sent {
-                    // The server's copy has changed, or may have.
-                    state.age = Default::default();
+                    state.edits += 1;
                     if let Some(id) = j.task.edit.id() {
                         let page = Page::Playlist(super::encode(id));
                         self.pages.remove(&page);
-                        let search = &mut self.presentation.navidrome_search;
-                        if search.collection_page.as_ref() == Some(&page) {
-                            search.collection_age = Default::default();
+                        if result.is_err() {
+                            // The server's copy may have changed.
+                            state.age = Default::default();
+                            let search = &mut self.presentation.navidrome_search;
+                            if search.collection_page.as_ref() == Some(&page) {
+                                search.collection_age = Default::default();
+                            }
                         }
                     }
                 }
+                let exact = !matches!(j.task.edit, Edit::Append { .. });
+                let mut settled = None;
                 match result {
                     Ok(Outcome::Saved(p)) => {
                         if let Some(id) = j.temporary.take() {
@@ -609,6 +665,8 @@ impl App {
                                     Some(Page::Playlist(super::encode(&p.id)));
                             }
                         }
+                        settled = Some(Page::Playlist(super::encode(&p.id)));
+                        state.confirmed.insert(p.id.clone());
                         state.overlays.insert(p.id.clone(), Some(p.clone()));
                         if state.overlays.len() > 16 {
                             let current_id = match self
@@ -631,6 +689,7 @@ impl App {
                                 .take(state.overlays.len().saturating_sub(16))
                                 .collect();
                             for id in evict {
+                                state.confirmed.remove(&id);
                                 state.overlays.remove(&id);
                             }
                         }
@@ -643,6 +702,21 @@ impl App {
                             upsert(destinations, &p);
                         }
                         j.rollback = None;
+                    }
+                    Ok(Outcome::Appended) => {
+                        let Some(id) = j.task.edit.id().map(str::to_owned) else {
+                            return;
+                        };
+                        let count = appended;
+                        for playlists in [state.all.as_mut(), state.destinations.get_mut()] {
+                            for p in playlists.into_iter().flatten().filter(|p| p.id == id) {
+                                p.song_count = p.song_count.map(|before| before + count);
+                            }
+                        }
+                        let page = Page::Playlist(super::encode(&id));
+                        if self.presentation.page() == &page {
+                            self.fetch_collection(&page, true);
+                        }
                     }
                     Ok(Outcome::Deleted(id)) => {
                         self.preferences.home_history.collections.retain(|entry| {
@@ -703,6 +777,9 @@ impl App {
                             state.overlays.insert(p.id.clone(), Some(p.clone()));
                         }
                     }
+                }
+                if let Some(page) = settled {
+                    self.settle_collection(&page, exact);
                 }
             }
             _ => return,
@@ -1023,6 +1100,86 @@ mod tests {
             });
             assert!(app.presentation.navidrome_playlists.jobs.is_empty());
             assert!(app.presentation.navidrome_playlists.overlays.is_empty());
+        });
+    }
+
+    #[test]
+    fn confirmed_edits_are_not_read_back_and_a_later_read_wins() {
+        use crate::app::navidrome::fresh::tests::{expire, open, settle, taken, with_library};
+        with_library(|app, host, log, _| {
+            let page = Page::Playlist(super::super::encode("mix"));
+            let song = |id: &str| Song {
+                id: id.into(),
+                ..Default::default()
+            };
+            let rows = |app: &App| {
+                let playlist = app.current_playlist().unwrap();
+                playlist.songs.into_iter().map(|s| s.id).collect::<Vec<_>>()
+            };
+            // Longer than the first readback used to wait.
+            let finish = |app: &mut App| {
+                let until = Instant::now() + Duration::from_millis(700);
+                while Instant::now() < until {
+                    settle(app, host);
+                }
+                let jobs = &app.presentation.navidrome_playlists.jobs;
+                assert!(jobs.iter().all(|j| !j.pending && j.error.is_none()));
+            };
+            let add = |app: &mut App, id: &str| {
+                app.playlist_action(super::Action::Open(vec![song(id)]));
+                app.playlist_action(super::Action::Toggle("mix".into()));
+                app.playlist_action(super::Action::Add);
+            };
+            open(app, host, Page::Playlists);
+            open(app, host, page.clone());
+            taken(log);
+
+            app.playlist_action(super::Action::Remove(vec![0]));
+            assert!(rows(app).is_empty());
+            finish(app);
+            assert!(rows(app).is_empty());
+            assert_eq!(taken(log), ["getPlaylist", "updatePlaylist"]);
+
+            add(app, "x");
+            assert_eq!(rows(app), ["x"]);
+            finish(app);
+            assert_eq!(rows(app), ["x"]);
+            assert_eq!(taken(log), ["updatePlaylist"]);
+
+            open(app, host, Page::Settings);
+            for _ in 0..2 {
+                add(app, "y");
+                finish(app);
+                assert_eq!(taken(log), ["updatePlaylist"]);
+            }
+            let all = app.presentation.navidrome_playlists.all.as_ref().unwrap();
+            assert_eq!(all[0].song_count, Some(3));
+
+            open(app, host, page.clone());
+            assert_eq!(taken(log), ["getPlaylist"], "rows added elsewhere are read");
+            assert_eq!(rows(app), ["s"], "the fixture never changes its playlist");
+            assert!(app.presentation.navidrome_playlists.overlays.is_empty());
+
+            app.playlist_action(super::Action::Create("New".into()));
+            finish(app);
+            assert_eq!(taken(log), ["createPlaylist"]);
+            let ids = |app: &App| {
+                let list = app.presentation.navidrome_playlists.list.get().unwrap();
+                list.iter().map(|p| p.id.clone()).collect::<Vec<_>>()
+            };
+            assert_eq!(ids(app), ["mix", "new"]);
+
+            app.playlist_action(super::Action::ConfirmDelete);
+            app.playlist_action(super::Action::Delete);
+            assert_eq!(ids(app), ["new"]);
+            finish(app);
+            assert_eq!(ids(app), ["new"]);
+            assert_eq!(taken(log), ["deletePlaylist"]);
+
+            open(app, host, Page::Settings);
+            expire(app);
+            open(app, host, Page::Playlists);
+            assert_eq!(ids(app).len(), 0, "the deleted one stays hidden");
         });
     }
 

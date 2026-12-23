@@ -228,6 +228,10 @@ impl App {
                         self.reconcile_playlist_view();
                     }
                     result => {
+                        self.presentation
+                            .navidrome_playlists
+                            .observed(state.collection_page.as_ref());
+                        let state = &mut self.presentation.navidrome_search;
                         state.collection = Loadable::from_result(result);
                         self.reconcile_playlist_view();
                         self.split_artist_releases();
@@ -378,6 +382,19 @@ impl App {
                 self.presentation.navidrome_search.recent.clone(),
             );
             self.mark_dirty();
+        }
+    }
+
+    /// A confirmed edit decided this page's rows. A read that started earlier cannot undo
+    /// them. `exact` means every row is known, as after a read.
+    pub(super) fn settle_collection(&mut self, page: &Page, exact: bool) {
+        let state = &mut self.presentation.navidrome_search;
+        if state.collection_page.as_ref() == Some(page) {
+            self.backend.send(Request::CancelCollection);
+            state.collection_request = state.collection_request.wrapping_add(1);
+            if exact {
+                state.collection_age = super::fresh::Age::now();
+            }
         }
     }
 

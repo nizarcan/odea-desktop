@@ -330,6 +330,7 @@ pub struct Playlist {
     pub owner: Option<String>,
     pub readonly: Option<bool>,
     pub changed: Option<String>,
+    pub song_count: Option<usize>,
     #[serde(default, rename = "entry")]
     pub songs: Vec<Song>,
 }
@@ -363,6 +364,11 @@ impl Playlist {
             owner: self.owner.clone(),
             readonly: self.readonly,
             changed: self.changed.clone(),
+            song_count: if self.songs.is_empty() {
+                self.song_count
+            } else {
+                Some(self.songs.len())
+            },
             songs: Vec::new(),
         }
     }

@@ -29,7 +29,7 @@ fn library(failing: Arc<Mutex<bool>>) -> (Server, Log) {
             "getAlbumList2" => r#""albumList2":{"album":[]}"#.into(),
             "getStarred2" => r#""starred2":{"song":[{"id":"s","title":"One"}]}"#.into(),
             "getPlaylists" => {
-                r#""playlists":{"playlist":[{"id":"mix","name":"Mix","readonly":false}]}"#.into()
+                r#""playlists":{"playlist":[{"id":"mix","name":"Mix","readonly":false,"songCount":1}]}"#.into()
             }
             "getPlaylist" => {
                 r#""playlist":{"id":"mix","name":"Mix","readonly":false,"entry":[{"id":"s","title":"One"}]}"#
@@ -38,7 +38,10 @@ fn library(failing: Arc<Mutex<bool>>) -> (Server, Log) {
             "getArtist" => r#""artist":{"name":"Dawn","album":[{"id":"a","name":"First"}]}"#.into(),
             "getArtistInfo2" => r#""artistInfo2":{"biography":"From the library"}"#.into(),
             "getSong" => r#""song":{"id":"s","title":"One","starred":"2026-01-01T00:00:00Z"}"#.into(),
-            "star" | "unstar" | "setRating" => r#""openSubsonic":true"#.into(),
+            "createPlaylist" => {
+                r#""playlist":{"id":"new","name":"New","readonly":false,"entry":[{"id":"x"}]}"#.into()
+            }
+            "star" | "unstar" | "setRating" | "updatePlaylist" | "deletePlaylist" => r#""openSubsonic":true"#.into(),
             "search3" => r#""searchResult3":{}"#.into(),
             "getAlbum" => {
                 let id = request.split("id=").nth(1).unwrap();
@@ -116,7 +119,7 @@ pub(in crate::app::navidrome) fn taken(log: &Log) -> Vec<String> {
     seen
 }
 
-fn expire(app: &mut App) {
+pub(in crate::app::navidrome) fn expire(app: &mut App) {
     app.home.age = Age::expired();
     app.album_age = Age::expired();
     app.pages.expire();

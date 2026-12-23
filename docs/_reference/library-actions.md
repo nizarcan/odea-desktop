@@ -12,8 +12,11 @@ Listening statistics are read-only.
 
 - `createPlaylist`, `updatePlaylist` and `deletePlaylist` run on backend workers. The destination list respects the server's `readonly` flag, falling back to ownership when the
   flag is absent.
-- Each write checks fresh metadata. Appends preserve the selected order and duplicate IDs; removals use original server positions
-  only after checking that the server's ordered IDs still match.
+- A removal goes by position, so it reads the playlist first and writes only when the server's ordered IDs still match.
+- An append, creation or deletion sends one request and leaves permission to the server. An append or creation first reads what it needs to
+  recognise a lost reply (the playlist's length or the existing IDs) only when no [fresh](library-requests.md#page-freshness) list or page has it.
+  Appends preserve the selected order and duplicate IDs.
+- An acknowledged edit is not read back. A read that started earlier cannot undo it; a read that starts later is accepted.
 - The protocol has no conditional-write revision, so this cannot lock out another client changing the same playlist between the
   check and the write.
 - Each destination has independent progress, confirmation and retry. An uncertain write keeps its checkpoint: Retry reads the

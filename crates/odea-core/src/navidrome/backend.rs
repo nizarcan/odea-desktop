@@ -107,7 +107,7 @@ pub enum Request {
         session: u64,
         job: usize,
         client: Client,
-        task: super::playlists::Task,
+        task: Box<super::playlists::Task>,
     },
     Restore {
         session: u64,
@@ -1013,7 +1013,7 @@ async fn execute(
             Event::PlaylistEdited {
                 session,
                 job,
-                task: Box::new(task),
+                task,
                 result,
             }
         }

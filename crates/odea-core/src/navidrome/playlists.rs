@@ -1,5 +1,6 @@
 //! Playlist mutations keep a checkpoint across lost acknowledgements. A retry
 //! checks the server first; it never repeats a possibly accepted append.
+//! Removal goes by position, so it alone always checks the rows before writing.
 use super::api::{Client, Playlist, RequestError, Song};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -39,7 +40,10 @@ pub struct Task {
     pub edit: Edit,
     pub sent: bool,
     pub expected: Option<Playlist>,
-    existing: HashSet<String>,
+    /// Songs in the playlist before an append. Without it the append reads the playlist first.
+    pub count: Option<usize>,
+    /// Playlists before a creation. Without them the creation reads the list first.
+    pub existing: Option<HashSet<String>>,
 }
 
 impl Task {
@@ -48,14 +52,15 @@ impl Task {
             edit,
             sent: false,
             expected: None,
-            existing: HashSet::new(),
+            count: None,
+            existing: None,
         }
     }
 
     /// Completed jobs retain only their identity and status for the dialog.
     pub fn release_data(&mut self) {
         self.expected = None;
-        self.existing = HashSet::new();
+        self.existing = None;
         match &mut self.edit {
             Edit::Create { songs, .. } | Edit::Append { songs, .. } => *songs = Arc::from([]),
             Edit::Remove {
@@ -79,15 +84,22 @@ impl Task {
                 if name.trim().is_empty() {
                     return Err("Enter a playlist name.".into());
                 }
-                self.existing = client
-                    .playlists()
-                    .await?
-                    .into_iter()
-                    .map(|p| p.id)
-                    .collect();
+                if self.existing.is_none() {
+                    let all = client.playlists().await?;
+                    self.existing = Some(all.into_iter().map(|p| p.id).collect());
+                }
                 endpoint = "createPlaylist";
                 params.push(("name", name.trim().into()));
                 params.extend(songs.iter().map(|s| ("songId", s.id.clone())));
+            }
+            Edit::Delete { id } => {
+                endpoint = "deletePlaylist";
+                params.push(("id", id.clone()));
+            }
+            Edit::Append { id, songs } if self.count.is_some() => {
+                endpoint = "updatePlaylist";
+                params.push(("playlistId", id.clone()));
+                params.extend(songs.iter().map(|s| ("songIdToAdd", s.id.clone())));
             }
             edit => {
                 let id = edit.id().expect("existing playlist");
@@ -100,6 +112,7 @@ impl Task {
                         endpoint = "updatePlaylist";
                         params.push(("playlistId", id.into()));
                         params.extend(songs.iter().map(|s| ("songIdToAdd", s.id.clone())));
+                        self.count = Some(current.songs.len());
                         current.songs.extend(songs.iter().cloned());
                     }
                     Edit::Remove {
@@ -132,11 +145,7 @@ impl Task {
                             !remove
                         });
                     }
-                    Edit::Delete { .. } => {
-                        endpoint = "deletePlaylist";
-                        params.push(("id", id.into()));
-                    }
-                    Edit::Create { .. } => unreachable!(),
+                    Edit::Create { .. } | Edit::Delete { .. } => unreachable!(),
                 }
                 self.expected = Some(current);
             }
@@ -156,10 +165,14 @@ impl Task {
                 } else if let Edit::Delete { id } = &self.edit {
                     Ok(Outcome::Deleted(id.clone()))
                 } else {
-                    Ok(Outcome::Saved(
-                        self.expected.clone().expect("prepared playlist"),
-                    ))
+                    Ok(self
+                        .expected
+                        .clone()
+                        .map_or(Outcome::Appended, Outcome::Saved))
                 }
+            }
+            Err(RequestError::Missing) if let Edit::Delete { id } = &self.edit => {
+                Ok(Outcome::Deleted(id.clone()))
             }
             Err(
                 error @ (RequestError::Rejected(_)
@@ -169,6 +182,8 @@ impl Task {
                 let error = error.to_string();
                 self.sent = false;
                 self.expected = None;
+                self.count = None;
+                self.existing = None;
                 Err(error)
             }
             Err(RequestError::Unconfirmed(_)) => self.reconcile(client).await,
@@ -184,7 +199,10 @@ impl Task {
                     .into_iter()
                     .filter(|p| {
                         p.name == name.trim()
-                            && !self.existing.contains(&p.id)
+                            && !self
+                                .existing
+                                .as_ref()
+                                .is_some_and(|ids| ids.contains(&p.id))
                             && p.writable(client.username())
                     })
                     .collect();
@@ -204,10 +222,20 @@ impl Task {
             }
             Edit::Append { id, .. } | Edit::Remove { id, .. } => {
                 let current = client.playlist(id).await?;
-                if self
-                    .expected
-                    .as_ref()
-                    .is_some_and(|p| same_songs(&p.songs, &current.songs))
+                let appended = match &self.edit {
+                    Edit::Append { songs, .. } => self.count.is_some_and(|count| {
+                        current
+                            .songs
+                            .get(count..)
+                            .is_some_and(|tail| same_songs(tail, songs))
+                    }),
+                    _ => false,
+                };
+                if appended
+                    || self
+                        .expected
+                        .as_ref()
+                        .is_some_and(|p| same_songs(&p.songs, &current.songs))
                 {
                     return Ok(Outcome::Saved(current));
                 }
@@ -220,6 +248,8 @@ impl Task {
 #[derive(Debug)]
 pub enum Outcome {
     Saved(Playlist),
+    /// Acknowledged, without having read the playlist's other songs.
+    Appended,
     Deleted(String),
 }
 
@@ -435,22 +465,85 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deletion_targets_only_the_selected_id_and_checks_readonly_before_writing() {
+    async fn deletion_targets_only_the_selected_id_and_leaves_permission_to_the_server() {
         for readonly in [false, true] {
             let server = Server::spawn(move |request| {
-                if request.starts_with("GET /rest/deletePlaylist.view?") {
-                    assert!(!readonly);
-                    assert!(request.contains("id=selected"));
-                    return ok(serde_json::json!({"status":"ok"}));
+                assert!(
+                    request.starts_with("GET /rest/deletePlaylist.view?"),
+                    "one request"
+                );
+                assert!(request.contains("id=selected"));
+                if readonly {
+                    return ok(serde_json::json!({"status":"failed","error":{"code":50}}));
                 }
-                ok(
-                    serde_json::json!({"status":"ok","playlist":{"id":"selected","name":"Same name","owner":"listener","readonly":readonly}}),
-                )
+                ok(serde_json::json!({"status":"ok"}))
             });
             let mut task = Task::new(Edit::Delete {
                 id: "selected".into(),
             });
             assert_eq!(task.run(&client(&server)).await.is_ok(), !readonly);
+            assert_eq!(task.sent, !readonly);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_append_with_a_known_length_writes_once_and_checks_only_a_lost_reply() {
+        for lost in [false, true] {
+            let log = Arc::new(Mutex::new(Vec::new()));
+            let seen = log.clone();
+            let server = Server::spawn(move |request| {
+                let endpoint = request.split(".view?").next().unwrap();
+                seen.lock().unwrap().push(endpoint.to_owned());
+                if endpoint == "GET /rest/updatePlaylist" {
+                    if lost {
+                        return Vec::new();
+                    }
+                    return ok(serde_json::json!({"status":"ok"}));
+                }
+                ok(
+                    serde_json::json!({"status":"ok","playlist":{"id":"p","name":"Mix",
+                    "entry":[{"id":"a"},{"id":"b"},{"id":"dup"},{"id":"dup"}]}}),
+                )
+            });
+            let mut task = Task::new(Edit::Append {
+                id: "p".into(),
+                songs: songs(&["dup", "dup"]).into(),
+            });
+            task.count = Some(2);
+            let outcome = task.run(&client(&server)).await.unwrap();
+            let requests = log.lock().unwrap();
+            if lost {
+                assert!(matches!(outcome, Outcome::Saved(p) if p.songs.len() == 4));
+                assert_eq!(
+                    *requests,
+                    ["GET /rest/updatePlaylist", "GET /rest/getPlaylist"]
+                );
+            } else {
+                assert!(matches!(outcome, Outcome::Appended));
+                assert_eq!(*requests, ["GET /rest/updatePlaylist"]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_lost_append_is_not_confirmed_by_another_length_or_ending() {
+        let server = Server::spawn(|request| {
+            if request.starts_with("GET /rest/updatePlaylist.view?") {
+                return Vec::new();
+            }
+            ok(
+                serde_json::json!({"status":"ok","playlist":{"id":"p","name":"Mix",
+                "entry":[{"id":"a"},{"id":"dup"}]}}),
+            )
+        });
+        for count in [0, 2] {
+            let mut task = Task::new(Edit::Append {
+                id: "p".into(),
+                songs: songs(&["dup"]).into(),
+            });
+            task.count = Some(count);
+            assert!(task.run(&client(&server)).await.is_err());
+            assert!(task.sent, "never sent twice");
         }
     }
 }
