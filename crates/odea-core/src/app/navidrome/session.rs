@@ -4,6 +4,8 @@ use crate::navidrome::{
     queue::snapshot::Snapshot,
     session::{Restored, Session},
 };
+use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,6 +19,10 @@ pub(super) struct State {
     position: f64,
     paused: bool,
     cached_queue: Option<(u64, Arc<Snapshot>)>,
+    /// Which songs the metadata file describes.
+    saved_songs: Option<u64>,
+    /// Queue songs known only from that file.
+    pub(super) described: HashSet<String>,
     cached_rows: Option<(usize, usize, Arc<Vec<String>>)>,
 }
 
@@ -104,6 +110,7 @@ impl App {
                 self.prune_autoplay_exclusions();
                 self.playing_album = saved.album;
                 self.playing_playlist = saved.playlist;
+                self.listening_session.described = saved.saved;
                 self.listening_session.writable = true;
                 // Prime the decoder paused; no sound resumes until a playback action.
                 self.load(self.transport.position, true);
@@ -164,10 +171,23 @@ impl App {
             return;
         };
         let queue_rev = self.transport.queue.revision();
+        let mut songs = None;
         let queue_snapshot = match &self.listening_session.cached_queue {
             Some((rev, snap)) if *rev == queue_rev => snap.clone(),
             _ => {
                 let snap = Arc::new(self.transport.queue.snapshot());
+                let mut distinct = self.transport.queue.songs();
+                distinct.truncate(crate::navidrome::session::MAX_SONGS);
+                // Skipping or shuffling keeps the same songs, whatever their order.
+                let digest = distinct.iter().fold(distinct.len() as u64, |all, song| {
+                    let mut hash = std::hash::DefaultHasher::new();
+                    song.id.hash(&mut hash);
+                    all.wrapping_add(hash.finish())
+                });
+                if self.listening_session.saved_songs != Some(digest) {
+                    self.listening_session.saved_songs = Some(digest);
+                    songs = Some(distinct.into_iter().cloned().collect());
+                }
                 self.listening_session.cached_queue = Some((queue_rev, snap.clone()));
                 snap
             }
@@ -190,6 +210,7 @@ impl App {
         snapshot.album = self.playing_album.as_ref().map(|a| a.id.clone());
         snapshot.playlist = self.playing_playlist.clone();
         snapshot.rows = rows;
+        snapshot.songs = songs;
         self.backend.send(Request::SaveSession {
             path: self.session_path(),
             snapshot: Some(Box::new(snapshot)),
@@ -225,6 +246,7 @@ mod tests {
             album: None,
             playlist: None,
             rows: Vec::new(),
+            saved: ["saved".to_owned()].into(),
         })
     }
     #[test]
@@ -284,6 +306,8 @@ mod tests {
             app.checkpoint_session(false);
             assert!(app.listening_session.last_write.unwrap() > second);
             assert_eq!(app.listening_session.position, 2.25);
+            let songs = app.listening_session.saved_songs;
+            assert!(songs.is_some());
             app.apply(Action::Shuffle(true));
             assert!(
                 app.checkpoint_delay().is_some(),
@@ -292,7 +316,12 @@ mod tests {
             app.listening_session.dirty = Some(Instant::now() - Duration::from_secs(1));
             app.checkpoint_session(false);
             assert!(app.checkpoint_delay().is_none());
+            assert_eq!(
+                app.listening_session.saved_songs, songs,
+                "reordering rewrites no metadata"
+            );
             app.set_client(client("b"));
+            assert!(app.listening_session.saved_songs.is_none());
             assert!(app.transport.song().is_none());
             assert!(app.transport.paused);
             assert!(!app.listening_session.writable);

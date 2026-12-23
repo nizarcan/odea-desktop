@@ -24,6 +24,7 @@ Flatpak uses its sandbox directories. Start with `odea.log` for window startup e
 | Configuration | `themes/` | Bundled and custom JSON palettes |
 | State | `odea.log`, `panic.log` | Current run and crash diagnostics |
 | State | `navidrome-session.json` | [Queue, track position and modes](queue.md), scoped to the server and account |
+| State | `navidrome-session.songs.json` | Metadata of the queued songs, so a restart does not request it |
 | State | `downloads/`, `sync/` | [Saved music and pending changes](../_guide/offline.md) |
 | Cache | `streams/` | Streamed audio cache, on by default |
 | Cache | `covers/` | [Resized covers](artwork-and-images.md#disk-cache), up to 256 MiB |

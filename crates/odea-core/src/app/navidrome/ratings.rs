@@ -266,7 +266,7 @@ impl App {
     }
 
     /// The item as this session's responses describe it. They omit the rating of an unrated
-    /// item. Downloads and the favorites saved by an earlier session do not count.
+    /// item. Downloads, and favorites or queues saved by an earlier session, do not count.
     fn held_rating(&self, uri: &str) -> Option<(Kind, String, String, Option<u8>)> {
         let search = &self.presentation.navidrome_search;
         let favorites = &self.presentation.navidrome_favorites;
@@ -285,7 +285,9 @@ impl App {
                 .iter()
                 .chain(self.transport.song())
                 .chain(queue.upcoming().iter().filter_map(|e| queue.song(e)))
-                .filter(|_| !self.download_ready(&id));
+                .filter(|_| {
+                    !self.download_ready(&id) && !self.listening_session.described.contains(&id)
+                });
             let song = playlist
                 .iter()
                 .chain(self.album.iter().flat_map(|album| &album.song))

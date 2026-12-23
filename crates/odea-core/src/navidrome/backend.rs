@@ -486,10 +486,7 @@ impl Backend {
                             SaveJob::Session { path, snapshot } => {
                                 let result = tokio::task::spawn_blocking(move || match snapshot {
                                     Some(snapshot) => snapshot.write(&path),
-                                    None => match std::fs::remove_file(&path) {
-                                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-                                        _ => Ok(()),
-                                    },
+                                    None => super::session::remove(&path),
                                 }).await;
                                 if !matches!(result, Ok(Ok(()))) {
                                     let _ = save_events.send(Event::SessionSaveFailed);

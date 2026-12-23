@@ -41,8 +41,8 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
 - **Autoplay exclusions:** stored inside `navidrome.json`, keyed by a hash of server and username. At most 2,000 rules across 32 accounts, with 1 KiB IDs and 256-byte labels;
   over-limit rules are rejected without changing existing rules, and older profiles start with none.
 - **Queue checkpoint:** `navidrome-session.json` in the state directory holds opaque song, album and playlist IDs, occurrence order, origin of automatic entries, position, modes
-  and a hash of the normalized server and username. No passwords, signed URLs or audio. After sign-in the matching snapshot is validated
-  with `getAlbum` or `getPlaylist` and `getSong`; sign-out deletes it.
+  and a hash of the normalized server and username. `navidrome-session.songs.json` beside it holds the queued songs' titles, credits, durations, ratings,
+  cover IDs and formats. No passwords, signed URLs or audio. After sign-in the playing song is checked with `getSong`; sign-out deletes both.
 - **Sync journal:** state `sync/<account hash>.json` and its `.json.favorites` sibling hold pending values, small item metadata, original listen timestamps, up to 10,000 cached favorites and
   10,000 recently confirmed ratings. Up to 10,000 pending entries; each file is capped at 16 MiB. Retained across sign-out and never reused
   by another account.

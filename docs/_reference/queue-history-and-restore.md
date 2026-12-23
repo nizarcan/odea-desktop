@@ -21,15 +21,19 @@ Odea restores the last queue paused after the same server and account reconnect.
 - Each manual occurrence keeps its own identity even when another occurrence has the same song ID.
 - Pending album reservations are resolved during restoration.
 - The snapshot contains opaque IDs and a hash of the normalized server URL and username, never stream URLs or secrets.
-- After sign-in, [queue restoration](library-requests.md#saved-queue-reads) loads saved collections first.
-  Remaining unique songs use `getSong` within the two shared background request slots.
-- Only the protocol's missing item response removes a song. Other failures keep the checkpoint for another launch.
+- `navidrome-session.songs.json` beside it describes up to 10,000 of those songs (titles, credits, duration, cover ID and format). It is written
+  only when the set of queued songs changes, and an older Odea version ignores it.
+- After sign-in, the queue is restored from both files and only the playing song is checked with `getSong`. A song the second file does not
+  describe is [read from the server](library-requests.md#saved-queue-reads).
+- Only the protocol's missing item response removes a song. Other failures keep the checkpoint for another launch. A queued song deleted
+  since the last run stays in the queue and reports an error when it plays.
 - Valid entries keep their order. A removed playing song advances to the next available occurrence at zero; a shorter song clamps the saved position.
 - Restoration always pauses.
 - New playback or queue edits cancel restoration; session/token checks discard late results.
-- Signing out deletes the saved session; a different account never restores it.
+- Signing out deletes both files; a different account never restores it.
 - Writes use a same-directory temporary file, flush it, then atomically replace the checkpoint on the backend worker.
 - Edits are coalesced over 500 ms. Position-only updates are limited to one every ten seconds; pause/exit checkpoint immediately.
+- Each file is limited to 16 MiB. A damaged or oversized song file only costs the reads it would have saved.
 - Interrupted temporary files are ignored. Invalid, oversized or unsupported-version snapshots are ignored without blocking login.
 - Existing preferences and historical `session.json` files are unchanged. This is local restoration only; no server play queue is read or written.
 - Interface rules: [Design Language](design-language.md).

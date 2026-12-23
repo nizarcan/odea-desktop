@@ -36,6 +36,24 @@ enum SavedSource {
 }
 
 impl Queue {
+    /// Every distinct song, the ones playing soonest first.
+    pub fn songs(&self) -> Vec<&Song> {
+        let mut seen = HashSet::new();
+        self.current
+            .iter()
+            .chain(&self.upcoming)
+            .filter_map(|entry| self.song(entry))
+            .chain(&self.context)
+            .chain(
+                self.history
+                    .iter()
+                    .chain(&self.repeat.standalone)
+                    .filter_map(|entry| self.song(entry)),
+            )
+            .filter(|song| seen.insert(song.id.as_str()))
+            .collect()
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let mut manual = Vec::new();
         let mut indices = HashMap::new();
@@ -88,6 +106,19 @@ impl Snapshot {
 
     pub fn current_id(&self) -> Option<u64> {
         self.current.as_ref().map(|e| e.id)
+    }
+
+    /// The songs that would play next, up to an album whose songs are not known yet.
+    pub fn playing_order(&self) -> impl Iterator<Item = &str> {
+        self.current
+            .iter()
+            .chain(&self.upcoming)
+            .map_while(|entry| match &entry.source {
+                SavedSource::Context(i) => self.context.get(*i),
+                SavedSource::Manual(i) | SavedSource::Automatic(i) => self.manual.get(*i),
+                SavedSource::Album(_) => None,
+            })
+            .map(String::as_str)
     }
 
     pub fn song_ids(&self) -> HashSet<String> {

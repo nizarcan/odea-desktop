@@ -97,8 +97,10 @@ Library reads share request slots and a navigation cancellation group. Paged que
 - Queue additions are local. A whole album that is not already loaded reserves a queue position and reads `getAlbum` on the backend worker within the
   shared four-request budget, in its own cancellation group independent of navigation. Clear cancels pending album reads, and sign-out discards
   the queue and its checkpoint. No server play queue is read or written.
-- After sign-in, the matching account's `navidrome-session.json` is read on a worker. For a multi-song queue with a saved album or playlist, `getAlbum` or `getPlaylist` batch-loads
-  its metadata first; remaining unique song IDs are checked with `getSong`.
+- After sign-in, the matching account's `navidrome-session.json` and its song file are read on a worker, and `getSong` checks the playing song. If
+  that song is gone, the next one is checked instead.
+- Songs without saved metadata, such as in a queue saved by an older version, are read from the server. For more than one of them, a saved album or
+  playlist batch-loads with `getAlbum` or `getPlaylist` first; the rest use `getSong`.
 - Song lookups keep up to four futures ready but acquire permits from the shared two-slot background request budget, so at most two restore
   requests run concurrently with other background work. Pending album additions resolve separately with `getAlbum`.
 - Only the protocol's missing-item response removes saved entries; transport failures keep the checkpoint for another launch. New playback or
