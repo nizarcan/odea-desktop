@@ -3,12 +3,12 @@ use super::api::{Client, Song};
 use super::quality::Quality;
 use super::stream::{
     HttpSource,
-    memory::{Buffers, Request, Ticket, reserve},
+    memory::{Buffers, Conversion, Request, Ticket, reserve},
 };
 use rodio::Source;
 use std::collections::VecDeque;
 use std::sync::{
-    Arc,
+    Arc, OnceLock,
     atomic::{AtomicU64, Ordering},
     mpsc,
 };
@@ -261,38 +261,97 @@ impl DecodeJob {
         self.valid(current) && self.samples.send(block).is_ok()
     }
 }
-fn decode_job(
+struct Opened {
+    source: Box<dyn symphonia::core::io::MediaSource>,
+    seekable: bool,
+    position: f64,
+    seek: SeekMode,
+    cache: Option<super::cache::Lease>,
+    /// Key of the shared buffer, and the download error that ended it.
+    buffered: Option<(String, Arc<OnceLock<String>>)>,
+}
+impl Opened {
+    fn streamed(
+        source: HttpSource,
+        seekable: bool,
+        position: f64,
+        cache: Option<super::cache::Lease>,
+    ) -> Self {
+        Self {
+            seekable,
+            position,
+            seek: SeekMode::Accurate,
+            cache,
+            buffered: Some((source.key().to_owned(), source.failure())),
+            source: Box::new(source),
+        }
+    }
+}
+/// Returns `None` when the job was replaced while the server prepared it.
+fn open_job(
     job: &DecodeJob,
     buffers: &Buffers,
     current: &Arc<AtomicU64>,
     resolver: &super::backend::StreamResolver,
-    notify: &dyn Fn(Event),
-) -> Result<(), String> {
-    let local = (job.track.quality == Quality::Original)
-        .then(|| resolver.local(&job.client.scope, &job.track.song.id))
+) -> Result<Option<Opened>, String> {
+    let (song, quality, offset) = (&job.track.song, job.track.quality, job.track.offset);
+    let scope = &job.client.scope;
+    let local = (quality == Quality::Original)
+        .then(|| resolver.local(scope, &song.id))
         .flatten();
-    if job.client.is_offline() && local.is_none() {
+    if let Some(path) = local {
+        let file = std::fs::File::open(path).map_err(
+            |_| "The downloaded file is unavailable. Download it again or remove its local copy.",
+        )?;
+        return Ok(Some(Opened {
+            source: Box::new(file),
+            seekable: true,
+            position: offset,
+            seek: SeekMode::Accurate,
+            cache: None,
+            buffered: None,
+        }));
+    }
+    if job.client.is_offline() {
         return Err(
             "This song is not downloaded. Reconnect or choose available offline music.".into(),
         );
     }
-    let plan = if job.track.quality == Quality::Original {
+    let ticket = Ticket {
+        current: current.clone(),
+        generation: job.chain,
+        guard: Some(job.track.gate.clone()),
+    };
+    let mut conversion = quality.kbps().map(|kbps| Conversion {
+        family: super::cache::key(scope, song, quality, false, 0.0),
+        start: offset,
+        kbps,
+        seekable: false,
+    });
+    if let Some(wanted) = &conversion
+        && let Some((source, held)) =
+            buffers.converted(&wanted.family, offset, &ticket, wanted.reserve())
+    {
+        let position = offset - held.start;
+        return Ok(Some(Opened::streamed(
+            source,
+            held.seekable,
+            position,
+            None,
+        )));
+    }
+    let plan = if quality == Quality::Original {
         super::quality::Plan {
-            url: job.client.stream_url(&job.track.song.id),
+            url: job.client.stream_url(&song.id),
             ranged: true,
             seekable: true,
-            decode_position: job.track.offset,
+            decode_position: offset,
         }
     } else {
-        let mut result = resolver.request(
-            job.client.clone(),
-            job.track.song.id.clone(),
-            job.track.quality,
-            job.track.offset,
-        );
+        let mut result = resolver.request(job.client.clone(), song.id.clone(), quality, offset);
         loop {
             if !job.valid(current) {
-                return Ok(());
+                return Ok(None);
             }
             match result.try_recv() {
                 Ok(plan) => break plan?,
@@ -307,73 +366,56 @@ fn decode_job(
             }
         }
     };
-    let mut cache_lease = None;
-    let mut buffered = None;
-    let suffix = if job.track.quality == Quality::Original {
-        &*job.track.song.suffix
-    } else {
-        "mp3"
+    let key = super::cache::key(scope, song, quality, plan.ranged, offset);
+    let cache = resolver.cached(key.clone(), !plan.ranged);
+    let request = Request {
+        url: plan.url,
+        ticket,
+        cache: cache.clone(),
+        reserve: match &conversion {
+            Some(conversion) if !plan.ranged => conversion.reserve(),
+            _ => reserve(song.size, song.duration),
+        },
     };
-    let mut seek = SeekMode::Accurate;
-    let source: Box<dyn symphonia::core::io::MediaSource> = if let Some(path) = local {
-        Box::new(std::fs::File::open(path).map_err(
-            |_| "The downloaded file is unavailable. Download it again or remove its local copy.",
-        )?)
-    } else {
-        let key = super::cache::key(
-            &job.client.scope,
-            &job.track.song,
-            job.track.quality,
-            plan.ranged,
-            job.track.offset,
-        );
-        let cache = resolver.cached(key.clone(), !plan.ranged);
-        cache_lease = cache.clone();
-        if plan.ranged {
-            let source = HttpSource::open(
-                buffers,
-                &key,
-                Request {
-                    url: plan.url,
-                    ticket: Ticket {
-                        current: current.clone(),
-                        generation: job.chain,
-                        guard: Some(job.track.gate.clone()),
-                    },
-                    cache,
-                    reserve: reserve(job.track.song.size, job.track.song.duration),
-                },
-            )
-            .map_err(|e| e.to_string())?;
-            buffered = Some((key, source.failure()));
-            // An accurate MP3 seek reads every frame before the target.
-            if suffix.eq_ignore_ascii_case("mp3")
-                && !source.holds(plan.decode_position / job.track.song.duration)
-            {
-                seek = SeekMode::Coarse;
-            }
-            Box::new(source)
-        } else {
-            Box::new(
-                super::stream::forward::ForwardSource::open_cached(
-                    &buffers.http,
-                    plan.url,
-                    current.clone(),
-                    job.chain,
-                    Some(job.track.gate.clone()),
-                    cache,
-                )
-                .map_err(|e| e.to_string())?,
-            )
-        }
+    if let Some(mut conversion) = conversion.take().filter(|_| !plan.ranged) {
+        conversion.seekable = plan.seekable;
+        let source =
+            HttpSource::convert(buffers, conversion, request).map_err(|e| e.to_string())?;
+        return Ok(Some(Opened::streamed(
+            source,
+            plan.seekable,
+            plan.decode_position,
+            cache,
+        )));
+    }
+    let source = HttpSource::open(buffers, &key, request).map_err(|e| e.to_string())?;
+    // An accurate MP3 seek reads every frame before the target.
+    let mp3 = quality != Quality::Original || song.suffix.eq_ignore_ascii_case("mp3");
+    let estimate = mp3 && !source.holds(plan.decode_position / song.duration);
+    let mut opened = Opened::streamed(source, plan.seekable, plan.decode_position, cache);
+    if estimate {
+        opened.seek = SeekMode::Coarse;
+    }
+    Ok(Some(opened))
+}
+fn decode_job(
+    job: &DecodeJob,
+    buffers: &Buffers,
+    current: &Arc<AtomicU64>,
+    resolver: &super::backend::StreamResolver,
+    notify: &dyn Fn(Event),
+) -> Result<(), String> {
+    let Some(opened) = open_job(job, buffers, current, resolver)? else {
+        return Ok(());
     };
+    let seekable = opened.seekable;
     let mut ready = false;
     let consume = |block| {
         if !ready {
-            job.track.seekable.store(plan.seekable, Ordering::Release);
+            job.track.seekable.store(seekable, Ordering::Release);
             notify(Event::Ready {
                 generation: job.track.generation,
-                seekable: plan.seekable,
+                seekable,
             });
             ready = true;
         }
@@ -391,21 +433,28 @@ fn decode_job(
         }
     };
     decode::decode_observed(
-        source,
-        suffix,
-        plan.decode_position,
-        seek,
+        opened.source,
+        if expected.is_some() {
+            "mp3"
+        } else {
+            &job.track.song.suffix
+        },
+        opened.position,
+        opened.seek,
         expected,
         observe,
         consume,
     )
     .map_err(|message| {
-        let interrupted = buffered.as_ref().and_then(|(_, failure)| failure.get());
+        let interrupted = opened
+            .buffered
+            .as_ref()
+            .and_then(|(_, failure)| failure.get());
         if interrupted.is_none() && job.valid(current) {
-            if let Some(cache) = cache_lease {
+            if let Some(cache) = opened.cache {
                 cache.invalidate();
             }
-            if let Some((key, _)) = &buffered {
+            if let Some((key, _)) = &opened.buffered {
                 buffers.forget(key);
             }
         }

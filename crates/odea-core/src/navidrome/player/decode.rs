@@ -105,8 +105,11 @@ pub(super) fn decode_observed(
     mut consume: impl FnMut(Vec<f32>) -> bool,
 ) -> Result<(), String> {
     let mut estimated = position > 0.0 && matches!(mode, SeekMode::Coarse);
-    let gapless = !estimated || !variable_bitrate(&mut *source).unwrap_or(false);
-    source.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let mut gapless = true;
+    if estimated {
+        gapless = !variable_bitrate(&mut *source).unwrap_or(false);
+        source.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    }
     let mut format = open(
         MediaSourceStream::new(source, Default::default()),
         suffix,

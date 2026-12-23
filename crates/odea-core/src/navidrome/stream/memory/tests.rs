@@ -9,6 +9,7 @@ use crate::{
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::mpsc;
 
+const FAMILY: &str = "family";
 const PATIENCE: Duration = Duration::from_secs(20);
 
 fn file(length: u64) -> Arc<Vec<u8>> {
@@ -622,4 +623,215 @@ fn disk_blocks_are_used_before_the_network_and_bound_its_ranges() {
     drop(source);
     drop(lease);
     let _ = std::fs::remove_dir_all(root);
+}
+
+fn ticket(current: &Arc<AtomicU64>) -> Ticket {
+    Ticket {
+        current: current.clone(),
+        generation: current.load(Ordering::Acquire),
+        guard: None,
+    }
+}
+
+fn convert(buffers: &Buffers, url: &str, ticket: Ticket, start: f64) -> io::Result<HttpSource> {
+    let conversion = Conversion {
+        family: FAMILY.into(),
+        start,
+        kbps: 128,
+        seekable: true,
+    };
+    let reserve = conversion.reserve();
+    HttpSource::convert(
+        buffers,
+        conversion,
+        Request {
+            url: reqwest::Url::parse(url).unwrap(),
+            ticket,
+            cache: None,
+            reserve,
+        },
+    )
+}
+
+#[test]
+fn converted_bodies_need_no_length_and_never_claim_one() {
+    for chunked in [false, true] {
+        let server = Server::spawn(move |request| {
+            assert!(!request.to_lowercase().contains("range:"));
+            if chunked {
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n".to_vec()
+            } else {
+                b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nabcdef".to_vec()
+            }
+        });
+        let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+        let current = Arc::new(AtomicU64::new(1));
+        let mut source = convert(&buffers, &server.url, ticket(&current), 0.0).unwrap();
+        use symphonia::core::io::MediaSource;
+        assert_eq!(source.byte_len(), None);
+        assert!(!source.is_seekable());
+        assert!(source.seek(SeekFrom::Start(1)).is_err());
+        let mut bytes = Vec::new();
+        source.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"abcdef");
+        current.store(2, Ordering::Release);
+        assert_eq!(
+            source.read(&mut [0; 1]).unwrap_err().kind(),
+            io::ErrorKind::Interrupted
+        );
+    }
+}
+
+#[test]
+fn redirected_and_failed_conversions_return_no_source() {
+    for status in ["302 Found", "500 Internal Server Error"] {
+        let server = Server::spawn(move |_| {
+            response(status, "Location: http://example.invalid/\r\n", b"failed")
+        });
+        let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+        let current = Arc::new(AtomicU64::new(1));
+        let error = convert(&buffers, &server.url, ticket(&current), 0.0)
+            .err()
+            .expect("refused")
+            .to_string();
+        assert!(!error.contains("127.0.0.1") && !error.contains("example"));
+        assert!(
+            buffers
+                .converted(FAMILY, 0.0, &ticket(&current), MIB)
+                .is_none()
+        );
+    }
+}
+
+/// Sends `sent` bytes of an endless conversion, then waits for a hang-up.
+fn encoder(sent: usize) -> (Server, Arc<AtomicU64>) {
+    let count = Arc::new(AtomicU64::new(0));
+    let seen = count.clone();
+    let server = Server::streaming(move |_, socket| {
+        seen.fetch_add(1, Ordering::AcqRel);
+        let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+        if socket.write_all(&vec![5; sent]).is_ok() {
+            let _ = socket.set_read_timeout(Some(PATIENCE));
+            let _ = socket.read(&mut [0]);
+        }
+    });
+    (server, count)
+}
+
+fn held(buffers: &Buffers) -> u64 {
+    buffers.shared.lock().bytes
+}
+
+fn wait_held(buffers: &Buffers, bytes: u64) {
+    let deadline = std::time::Instant::now() + PATIENCE;
+    while held(buffers) < bytes {
+        assert!(std::time::Instant::now() < deadline, "{}", held(buffers));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn an_open_conversion_is_reused_only_for_audio_it_already_holds() {
+    // 512 KiB hold at least 32.7 seconds at 128 kbps.
+    let (server, count) = encoder(512 * 1024);
+    let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+    let current = Arc::new(AtomicU64::new(1));
+    let first = convert(&buffers, &server.url, ticket(&current), 100.0).unwrap();
+    wait_held(&buffers, 512 * 1024);
+    current.store(2, Ordering::Release);
+    drop(first);
+    let reuse = |position| buffers.converted(FAMILY, position, &ticket(&current), MIB);
+    assert!(reuse(99.0).is_none(), "nothing before the start");
+    assert!(reuse(140.0).is_none(), "not converted yet");
+    assert!(
+        buffers
+            .converted("other quality", 100.0, &ticket(&current), MIB)
+            .is_none()
+    );
+    for position in [100.0, 130.0] {
+        let (mut source, conversion) = reuse(position).unwrap();
+        assert_eq!(conversion.start, 100.0);
+        source.read_exact(&mut vec![0; 512 * 1024]).unwrap();
+    }
+    assert_eq!(count.load(Ordering::Acquire), 1);
+}
+
+#[test]
+fn an_abandoned_conversion_is_discarded_instead_of_reused() {
+    let (server, _) = encoder(512 * 1024);
+    let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+    let current = Arc::new(AtomicU64::new(1));
+    drop(convert(&buffers, &server.url, ticket(&current), 0.0).unwrap());
+    let deadline = std::time::Instant::now() + PATIENCE;
+    while !buffers.shared.lock().entries.is_empty() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(held(&buffers), 0);
+    assert!(
+        buffers
+            .converted(FAMILY, 0.0, &ticket(&current), MIB)
+            .is_none()
+    );
+}
+
+#[test]
+fn a_conversion_is_downloaded_only_as_far_as_its_reader_needs() {
+    let (server, _) = encoder(40 * MIB as usize);
+    let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+    let current = Arc::new(AtomicU64::new(1));
+    let gate = Arc::new(AtomicU8::new(1));
+    let mut prepared = ticket(&current);
+    prepared.guard = Some(gate.clone());
+    let mut source = convert(&buffers, &server.url, prepared, 0.0).unwrap();
+    wait_held(&buffers, MIB);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(held(&buffers) < MIB + BLOCK);
+    gate.store(2, Ordering::Release);
+    source.read_exact(&mut [0; 16]).unwrap();
+    wait_held(&buffers, READ_AHEAD);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(held(&buffers) < READ_AHEAD + BLOCK);
+    source.read_exact(&mut vec![0; 2 * MIB as usize]).unwrap();
+    wait_held(&buffers, READ_AHEAD + MIB);
+}
+
+#[test]
+fn an_interrupted_conversion_plays_what_arrived_and_is_not_reused() {
+    let server = Server::spawn(|_| {
+        let mut reply = b"HTTP/1.1 200 OK\r\nContent-Length: 200000\r\n\r\n".to_vec();
+        reply.extend([3; 100_000]);
+        reply
+    });
+    let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+    let current = Arc::new(AtomicU64::new(1));
+    let mut source = convert(&buffers, &server.url, ticket(&current), 0.0).unwrap();
+    let mut bytes = Vec::new();
+    let error = source.read_to_end(&mut bytes).unwrap_err();
+    assert_eq!(bytes.len(), 100_000);
+    assert_eq!(error.to_string(), CONVERSION_INTERRUPTED);
+    assert!(
+        buffers
+            .converted(FAMILY, 0.0, &ticket(&current), MIB)
+            .is_none()
+    );
+    drop(source);
+    assert!(buffers.shared.lock().entries.is_empty());
+}
+
+#[test]
+fn forgetting_a_rejected_conversion_releases_its_other_readers() {
+    let (server, _) = encoder(1000);
+    let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+    let current = Arc::new(AtomicU64::new(1));
+    let source = convert(&buffers, &server.url, ticket(&current), 0.0).unwrap();
+    let (mut other, _) = buffers
+        .converted(FAMILY, 0.0, &ticket(&current), MIB)
+        .unwrap();
+    buffers.forget(source.key());
+    assert_eq!(
+        other.read_to_end(&mut Vec::new()).unwrap_err().to_string(),
+        CONVERSION_INTERRUPTED
+    );
+    assert_eq!(held(&buffers), 0);
 }

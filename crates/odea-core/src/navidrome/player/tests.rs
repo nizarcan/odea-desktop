@@ -1,24 +1,24 @@
 use super::*;
 use symphonia::core::io::MediaSource;
 
-fn open_original(url: reqwest::Url) -> HttpSource {
-    HttpSource::open(
-        &Buffers::new(super::super::stream::StreamHttp::new(
-            crate::settings::ProxyConfig::Off,
-        )),
-        "song",
-        Request {
-            url,
-            ticket: Ticket {
-                current: Arc::new(AtomicU64::new(1)),
-                generation: 1,
-                guard: None,
-            },
-            cache: None,
-            reserve: 0,
+fn original_request(url: reqwest::Url) -> Request {
+    Request {
+        url,
+        ticket: Ticket {
+            current: Arc::new(AtomicU64::new(1)),
+            generation: 1,
+            guard: None,
         },
-    )
-    .unwrap()
+        cache: None,
+        reserve: 0,
+    }
+}
+
+fn open_original(url: reqwest::Url) -> HttpSource {
+    let buffers = Buffers::new(super::super::stream::StreamHttp::new(
+        crate::settings::ProxyConfig::Off,
+    ));
+    HttpSource::open(&buffers, "song", original_request(url)).unwrap()
 }
 
 pub(super) fn track(generation: u64, from: u64) -> Arc<Track> {
@@ -536,16 +536,20 @@ fn local_navidrome_quality_decodes_seeks_and_reconnects() {
                 .block_on(client.streaming_plan(&song.id, quality, position))
                 .unwrap();
             assert!(plan.seekable);
-            let current = Arc::new(AtomicU64::new(1));
-            let http = super::super::stream::StreamHttp::new(crate::settings::ProxyConfig::Off);
             let source: Box<dyn MediaSource> = if plan.ranged {
                 Box::new(open_original(plan.url))
             } else {
+                let conversion = Conversion {
+                    family: "song".into(),
+                    start: position,
+                    kbps: quality.kbps().unwrap(),
+                    seekable: plan.seekable,
+                };
+                let buffers = Buffers::new(super::super::stream::StreamHttp::new(
+                    crate::settings::ProxyConfig::Off,
+                ));
                 Box::new(
-                    super::super::stream::forward::ForwardSource::open(
-                        &http, plan.url, current, 1, None,
-                    )
-                    .unwrap(),
+                    HttpSource::convert(&buffers, conversion, original_request(plan.url)).unwrap(),
                 )
             };
             let mut count = 0;
@@ -791,12 +795,31 @@ struct Decoding {
     resolver: super::super::backend::StreamResolver,
     current: Arc<AtomicU64>,
     song: Song,
+    quality: Quality,
 }
 
 impl Decoding {
     fn new(server: &str, song: Song) -> Self {
         let proxy = crate::settings::ProxyConfig::Off;
-        let (requests, _) = tokio::sync::mpsc::unbounded_channel();
+        let (requests, mut plans) = tokio::sync::mpsc::unbounded_channel();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async {
+                while let Some(super::super::backend::Request::StreamingPlan {
+                    client,
+                    id,
+                    quality,
+                    position,
+                    reply,
+                }) = plans.recv().await
+                {
+                    let _ = reply.send(client.streaming_plan(&id, quality, position).await);
+                }
+            });
+        });
         Self {
             client: Client::new(server, "fixture", "fixture-only".into(), &proxy).unwrap(),
             buffers: Buffers::new(super::super::stream::StreamHttp::new(proxy)),
@@ -807,6 +830,7 @@ impl Decoding {
             ),
             current: Arc::new(AtomicU64::new(1)),
             song,
+            quality: Quality::Original,
         }
     }
 
@@ -821,6 +845,7 @@ impl Decoding {
         let details = Arc::get_mut(&mut next).unwrap();
         details.song = self.song.clone();
         details.offset = position;
+        details.quality = self.quality;
         details.gate = Arc::new(std::sync::atomic::AtomicU8::new(if prepared {
             1
         } else {
@@ -955,16 +980,7 @@ fn stopping_the_player_discards_buffered_songs() {
         HttpSource::open(
             &player.buffers,
             "song",
-            Request {
-                url: reqwest::Url::parse(&server.url).unwrap(),
-                ticket: Ticket {
-                    current: Arc::new(AtomicU64::new(1)),
-                    generation: 1,
-                    guard: None,
-                },
-                cache: None,
-                reserve: 0,
-            },
+            original_request(reqwest::Url::parse(&server.url).unwrap()),
         )
         .unwrap()
     };
@@ -1116,4 +1132,97 @@ fn an_mp3_seek_falls_back_to_reading_when_it_cannot_be_estimated() {
     )
     .unwrap();
     assert!((pcm_seconds(samples) - (mp3_seconds(1000) - 10.0)).abs() < 0.001);
+}
+
+/// Converts to silent 128 kbps MP3 from the requested offset. `held` limits how
+/// much of the first response arrives before it stalls.
+fn converting_server(
+    frames: usize,
+    held: usize,
+) -> (
+    crate::navidrome::test_server::Server,
+    Arc<std::sync::Mutex<Vec<String>>>,
+) {
+    use std::io::{Read, Write};
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = log.clone();
+    let server = crate::navidrome::test_server::Server::streaming(move |request, socket| {
+        let target = request.split_whitespace().nth(1).unwrap();
+        let url = reqwest::Url::parse("http://fixture")
+            .unwrap()
+            .join(target)
+            .unwrap();
+        let json = |value: serde_json::Value| {
+            crate::navidrome::test_server::response(
+                "200 OK",
+                "Content-Type: application/json\r\n",
+                &serde_json::to_vec(&serde_json::json!({"subsonic-response": value})).unwrap(),
+            )
+        };
+        if url.path().contains("getOpenSubsonicExtensions") {
+            let _ = socket.write_all(&json(serde_json::json!({"status":"ok","openSubsonicExtensions":[{"name":"transcoding","versions":[1]}]})));
+        } else if url.path().contains("getTranscodeDecision") {
+            seen.lock().unwrap().push("decision".into());
+            let stream = |codec: &str, bitrate: u32| serde_json::json!({"protocol":"http","container":codec,"codec":codec,"audioChannels":2,"audioBitrate":bitrate});
+            let _ = socket.write_all(&json(serde_json::json!({"status":"ok","transcodeDecision":{"canTranscode":true,"transcodeParams":"token","sourceStream":stream("flac",900_000),"transcodeStream":stream("mp3",128_000)}})));
+        } else {
+            let offset: f64 = url
+                .query_pairs()
+                .find(|(name, _)| name == "offset")
+                .unwrap()
+                .1
+                .parse()
+                .unwrap();
+            seen.lock().unwrap().push(format!("stream {offset}"));
+            let skipped = (offset * f64::from(RATE) / 1152.0) as usize;
+            let body = mp3_frames(128, frames - skipped);
+            let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+            let sent = if offset == 0.0 {
+                held.min(body.len())
+            } else {
+                body.len()
+            };
+            if socket.write_all(&body[..sent]).is_ok() && sent < body.len() {
+                let _ = socket.set_read_timeout(Some(Duration::from_secs(20)));
+                let _ = socket.read(&mut [0]);
+            }
+        }
+    });
+    (server, log)
+}
+
+#[test]
+fn seeking_inside_converted_audio_decodes_buffered_bytes_without_a_request() {
+    let frames = 4000;
+    let (server, requests) = converting_server(frames, usize::MAX);
+    let mut decoding = Decoding::new(&server.url, mp3_song(&[], frames));
+    decoding.quality = Quality::Mp3Standard;
+    decoding.play(0.0, true, 5).unwrap();
+    let whole = decoding.play(0.0, false, usize::MAX).unwrap();
+    assert!((pcm_seconds(whole.len()) - decoding.song.duration).abs() < 0.001);
+    for position in [60.0, 59.0, 2.5] {
+        let pcm = decoding.play(position, false, usize::MAX).unwrap();
+        let left = decoding.song.duration - position;
+        assert!((pcm_seconds(pcm.len()) - left).abs() < 0.001, "{position}");
+    }
+    assert_eq!(*requests.lock().unwrap(), ["decision", "stream 0"]);
+}
+
+#[test]
+fn seeking_past_converted_audio_asks_the_server_for_a_new_offset() {
+    let frames = 4000;
+    // The first conversion stalls after about 40 seconds.
+    let (server, requests) = converting_server(frames, 640_000);
+    let mut decoding = Decoding::new(&server.url, mp3_song(&[], frames));
+    decoding.quality = Quality::Mp3Standard;
+    decoding.play(0.0, false, 1500).unwrap();
+    decoding.play(20.0, false, 5).unwrap();
+    assert_eq!(requests.lock().unwrap().len(), 2);
+    let pcm = decoding.play(80.0, false, usize::MAX).unwrap();
+    let left = decoding.song.duration - 80.0;
+    assert!((pcm_seconds(pcm.len()) - left).abs() < 0.05);
+    decoding.play(90.0, false, 5).unwrap();
+    let log = requests.lock().unwrap();
+    assert_eq!(log.iter().filter(|r| r.starts_with("stream")).count(), 2);
+    assert_eq!(log.last().unwrap(), "stream 80");
 }

@@ -5,16 +5,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use symphonia::core::io::MediaSource;
 
-pub(crate) mod forward;
 pub(crate) mod memory;
 
-use memory::{Buffers, Request, Runtime, Shared, Ticket};
+use memory::{Buffers, Conversion, Request, Runtime, Shared, Ticket};
 
 #[derive(Clone)]
 pub(crate) struct StreamHttp {
     proxy: crate::settings::ProxyConfig,
-    client: Arc<Mutex<Option<reqwest::blocking::Client>>>,
-    downloads: Arc<Mutex<Option<reqwest::Client>>>,
+    client: Arc<Mutex<Option<reqwest::Client>>>,
 }
 
 impl StreamHttp {
@@ -22,39 +20,23 @@ impl StreamHttp {
         Self {
             proxy,
             client: Arc::default(),
-            downloads: Arc::default(),
         }
     }
 
-    pub(crate) fn client(&self) -> io::Result<reqwest::blocking::Client> {
-        lazily(&self.client, || {
-            super::api::Client::stream_client(&self.proxy)
-        })
-    }
-
-    fn downloads(&self) -> io::Result<reqwest::Client> {
-        lazily(&self.downloads, || {
-            super::api::Client::download_client(&self.proxy)
-        })
+    fn client(&self) -> io::Result<reqwest::Client> {
+        let mut slot = self.client.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(client) = slot.as_ref() {
+            return Ok(client.clone());
+        }
+        let built = super::api::Client::stream_client(&self.proxy).map_err(io::Error::other)?;
+        *slot = Some(built.clone());
+        Ok(built)
     }
 
     #[cfg(test)]
     pub(crate) fn is_initialized(&self) -> bool {
-        self.client.lock().unwrap().is_some() || self.downloads.lock().unwrap().is_some()
+        self.client.lock().unwrap().is_some()
     }
-}
-
-fn lazily<T: Clone>(
-    slot: &Mutex<Option<T>>,
-    build: impl FnOnce() -> Result<T, String>,
-) -> io::Result<T> {
-    let mut slot = slot.lock().unwrap_or_else(|p| p.into_inner());
-    if let Some(client) = slot.as_ref() {
-        return Ok(client.clone());
-    }
-    let built = build().map_err(io::Error::other)?;
-    *slot = Some(built.clone());
-    Ok(built)
 }
 
 /// A cursor over one entry of the shared track buffers.
@@ -66,6 +48,7 @@ pub struct HttpSource {
     reader: u64,
     ticket: Ticket,
     active: bool,
+    seekable: bool,
     position: u64,
     length: u64,
     start: u64,
@@ -75,9 +58,26 @@ pub struct HttpSource {
 
 impl HttpSource {
     pub(crate) fn open(buffers: &Buffers, key: &str, request: Request) -> io::Result<Self> {
-        let mut source = buffers.attach(key, request)?;
-        source.fetch()?;
-        Ok(source)
+        buffers.attach(key, request)?.ready()
+    }
+
+    pub(crate) fn convert(
+        buffers: &Buffers,
+        conversion: Conversion,
+        request: Request,
+    ) -> io::Result<Self> {
+        buffers.convert(conversion, request)?.ready()
+    }
+
+    /// Reports an unusable response before a decoder hides its reason.
+    fn ready(mut self) -> io::Result<Self> {
+        self.fetch()?;
+        Ok(self)
+    }
+
+    /// The buffer to forget when a decoder rejects this audio.
+    pub(crate) fn key(&self) -> &str {
+        &self.key
     }
 
     /// Set once a download error reached this source, unlike a decoding error.
@@ -121,6 +121,9 @@ impl Read for HttpSource {
         }
         if self.position < self.start || self.position >= self.start + self.bytes.len() as u64 {
             self.fetch()?;
+            if self.position >= self.length {
+                return Ok(0);
+            }
         }
         let offset = (self.position - self.start) as usize;
         let count = buffer.len().min(self.bytes.len() - offset);
@@ -133,6 +136,12 @@ impl Read for HttpSource {
 impl Seek for HttpSource {
     fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
         self.ticket.check()?;
+        if !self.seekable {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "Converted audio uses server time offsets, not byte seeking.",
+            ));
+        }
         let position = match from {
             SeekFrom::Start(n) => i128::from(n),
             SeekFrom::Current(n) => i128::from(self.position) + i128::from(n),
@@ -151,10 +160,10 @@ impl Seek for HttpSource {
 
 impl MediaSource for HttpSource {
     fn is_seekable(&self) -> bool {
-        true
+        self.seekable
     }
     fn byte_len(&self) -> Option<u64> {
-        Some(self.length)
+        self.seekable.then_some(self.length)
     }
 }
 

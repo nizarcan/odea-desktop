@@ -42,9 +42,12 @@ nav_order: 25
   and authenticated URLs are never persisted.
 - With `transcoding` supported, an original MP3 already within the requested limit keeps the ranged `stream(format=raw)` path. Legacy servers receive `stream(format=mp3,maxBitRate=...)`, with `timeOffset`
   only when advertised.
-- Decisions run on the bounded backend runtime and cancel when obsolete. Converted bodies use a forward reader, never fake lengths or byte
+- Decisions run on the bounded backend runtime and cancel when obsolete. Converted bodies are read forward, never with fake lengths or byte
   ranges; the decoder verifies MP3 before delivering audio, and errors do not fall back to Original.
-- Reopening a converted stream seeks with a fresh server offset. Seeking a converted stream requires server `transcoding` or `transcodeOffset`
+- Converted bytes stay in the shared buffers with their source offset, up to 20 MiB ahead of the playing song. Seeking to audio that a
+  stream of the same song and quality already holds decodes those bytes without a decision or a new stream.
+- That needs a complete body or a response that is still open. An abandoned partial body is discarded within two seconds and never reused.
+- Any other seek opens a converted stream with a fresh server offset. Seeking a converted stream requires server `transcoding` or `transcodeOffset`
   support; legacy `timeOffset` is sent only when advertised. Without server seek support, seek and lyric-seek actions are disabled and a
   mid-song quality change is saved for the next song while the current stream stays playable.
 - Supported quality changes preserve position and paused intent; playback generations reject stale replies. Paused decoding errors surface

@@ -32,6 +32,9 @@ const UNREAD_GRACE: Duration = Duration::from_secs(2);
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 const PREPARED_SECONDS: f64 = 20.0;
 
+const REDIRECTED: &str = "The audio request was redirected. Use your server's final URL.";
+const CONVERSION_INTERRUPTED: &str =
+    "The converted audio stream was interrupted. Retry or choose another quality.";
 const INCOMPLETE: &str = "The server returned incomplete audio.";
 
 /// How much of a song to hold before it plays: about 20 seconds.
@@ -42,6 +45,10 @@ pub(crate) fn reserve(size: Option<u64>, duration: f64) -> u64 {
             .next_multiple_of(BLOCK),
         _ => FULL_REQUEST,
     }
+}
+
+fn replaced() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, "Playback was replaced.")
 }
 
 /// Identifies one playback; reads stop as soon as it is replaced.
@@ -58,10 +65,7 @@ impl Ticket {
         if self.valid() {
             Ok(())
         } else {
-            Err(io::Error::new(
-                io::ErrorKind::Interrupted,
-                "Playback was replaced.",
-            ))
+            Err(replaced())
         }
     }
     fn valid(&self) -> bool {
@@ -80,6 +84,26 @@ pub(crate) struct Request {
     pub ticket: Ticket,
     pub cache: Option<Lease>,
     pub reserve: u64,
+}
+
+/// One server-side conversion of a song, starting at `start` seconds.
+#[derive(Clone)]
+pub(crate) struct Conversion {
+    /// Shared by every conversion of the same song and quality.
+    pub family: String,
+    pub start: f64,
+    pub kbps: u32,
+    pub seekable: bool,
+}
+
+impl Conversion {
+    pub(crate) fn reserve(&self) -> u64 {
+        (self.bytes(PREPARED_SECONDS)).clamp(MIB, FULL_REQUEST)
+    }
+    /// The most bytes this many seconds can take at the requested bitrate.
+    fn bytes(&self, seconds: f64) -> u64 {
+        (seconds * f64::from(self.kbps) * 125.0) as u64
+    }
 }
 
 #[derive(Clone)]
@@ -150,14 +174,87 @@ impl Buffers {
     /// Drops audio the decoder rejected, so the next load downloads it again.
     pub(crate) fn forget(&self, key: &str) {
         let mut state = self.shared.lock();
-        state.reset(key);
+        if state
+            .entries
+            .get(key)
+            .is_some_and(|e| e.converted.is_some())
+        {
+            let entry = state.entries.remove(key).expect("checked above");
+            state.bytes -= entry.size();
+            entry.fail_readers(CONVERSION_INTERRUPTED);
+            entry.wake.notify_one();
+        } else {
+            state.reset(key);
+        }
         state.sweep();
+    }
+
+    /// Starts a converted stream, which can only be read forward from its start.
+    pub(super) fn convert(
+        &self,
+        conversion: Conversion,
+        request: Request,
+    ) -> io::Result<HttpSource> {
+        let runtime = self.runtime.handle()?;
+        let mut state = self.shared.lock();
+        request.ticket.check()?;
+        state.serial += 1;
+        let key = format!("{}-{}", conversion.family, state.serial);
+        let mut entry = Entry::new(state.serial);
+        entry.converted = Some(conversion);
+        entry.downloading = true;
+        runtime.spawn(convert(
+            self.shared.clone(),
+            self.http.clone(),
+            key.clone(),
+            entry.id,
+            entry.wake.clone(),
+            request.url,
+            request.cache,
+        ));
+        state.entries.insert(key.clone(), entry);
+        Ok(self.reader(&mut state, &key, request.ticket, request.reserve, None))
+    }
+
+    /// A stream of the same song and quality that already holds `position`. Its
+    /// response must still be open or complete: a partial body cannot continue.
+    pub(crate) fn converted(
+        &self,
+        family: &str,
+        position: f64,
+        ticket: &Ticket,
+        reserve: u64,
+    ) -> Option<(HttpSource, Conversion)> {
+        let mut state = self.shared.lock();
+        ticket.check().ok()?;
+        let (key, conversion) = state
+            .entries
+            .iter()
+            .filter_map(|(key, entry)| {
+                let conversion = entry.converted.as_ref()?;
+                let ahead = position - conversion.start;
+                let held = entry.buffered_to(0);
+                let usable = conversion.family == family
+                    && ahead >= 0.0
+                    && match entry.length {
+                        Some(length) => held == length && length > 0,
+                        None => {
+                            entry.downloading
+                                && held == entry.downloaded_to
+                                && (ahead == 0.0 || held >= conversion.bytes(ahead + 1.0))
+                        }
+                    };
+                usable.then_some((key, conversion))
+            })
+            .max_by(|(_, a), (_, b)| a.start.total_cmp(&b.start))
+            .map(|(key, conversion)| (key.clone(), conversion.clone()))?;
+        let source = self.reader(&mut state, &key, ticket.clone(), reserve, None);
+        Some((source, conversion))
     }
 
     pub(super) fn attach(&self, key: &str, request: Request) -> io::Result<HttpSource> {
         let runtime = self.runtime.handle()?;
         let stored = request.cache.as_ref().and_then(Lease::length);
-        let failure = Arc::new(OnceLock::new());
         let mut state = self.shared.lock();
         // Clearing the store follows invalidation, so a stale load cannot refill it.
         request.ticket.check()?;
@@ -168,18 +265,7 @@ impl Buffers {
             .entry(key.to_owned())
             .or_insert_with(|| Entry::new(serial));
         entry.length = entry.length.or(stored);
-        entry.touched = serial;
-        entry.unread_since = None;
         entry.halted = false;
-        let ticket = request.ticket.clone();
-        entry.readers.push(Reader {
-            id: serial,
-            position: 0,
-            waiting: false,
-            failure: failure.clone(),
-            request,
-        });
-        let id = entry.id;
         if entry.downloading {
             entry.wake.notify_one();
         } else {
@@ -188,25 +274,62 @@ impl Buffers {
                 self.shared.clone(),
                 self.http.clone(),
                 key.to_owned(),
-                id,
+                entry.id,
                 entry.wake.clone(),
             ));
         }
-        drop(state);
-        Ok(HttpSource {
+        let origin = Origin {
+            url: request.url,
+            cache: request.cache,
+        };
+        Ok(self.reader(
+            &mut state,
+            key,
+            request.ticket,
+            request.reserve,
+            Some(origin),
+        ))
+    }
+
+    fn reader(
+        &self,
+        state: &mut State,
+        key: &str,
+        ticket: Ticket,
+        reserve: u64,
+        origin: Option<Origin>,
+    ) -> HttpSource {
+        state.serial += 1;
+        let id = state.serial;
+        let entry = state.entries.get_mut(key).expect("inserted by the caller");
+        let failure = Arc::new(OnceLock::new());
+        entry.touched = id;
+        entry.unread_since = None;
+        entry.readers.push(Reader {
+            id,
+            position: 0,
+            waiting: false,
+            failure: failure.clone(),
+            ticket: ticket.clone(),
+            reserve,
+            origin,
+        });
+        entry.wake.notify_one();
+        HttpSource {
             shared: self.shared.clone(),
             _runtime: self.runtime.clone(),
             key: key.to_owned(),
-            entry: id,
-            reader: serial,
+            entry: entry.id,
+            reader: id,
             active: ticket.active(),
             ticket,
+            seekable: entry.converted.is_none(),
             position: 0,
-            length: 0,
+            length: u64::MAX,
             start: 0,
             bytes: Arc::from([]),
             failure,
-        })
+        }
     }
 }
 
@@ -236,6 +359,7 @@ struct Entry {
     halted: bool,
     request_size: u64,
     downloaded_to: u64,
+    converted: Option<Conversion>,
 }
 
 struct Reader {
@@ -243,7 +367,15 @@ struct Reader {
     position: u64,
     waiting: bool,
     failure: Arc<OnceLock<String>>,
-    request: Request,
+    ticket: Ticket,
+    reserve: u64,
+    /// Where missing ranges come from. A converted stream has no ranges.
+    origin: Option<Origin>,
+}
+
+struct Origin {
+    url: reqwest::Url,
+    cache: Option<Lease>,
 }
 
 struct Fetch {
@@ -294,7 +426,18 @@ impl Entry {
             halted: false,
             request_size: 0,
             downloaded_to: 0,
+            converted: None,
         }
+    }
+
+    fn fail_readers(&self, message: &str) {
+        for reader in &self.readers {
+            let _ = reader.failure.set(message.to_owned());
+        }
+    }
+
+    fn size(&self) -> u64 {
+        self.blocks.values().map(|bytes| bytes.len() as u64).sum()
     }
 
     fn block(&self, position: u64) -> Option<(u64, &Arc<[u8]>)> {
@@ -321,18 +464,13 @@ impl Entry {
     fn leading(&self) -> Option<&Reader> {
         self.readers
             .iter()
-            .filter(|reader| reader.request.ticket.valid())
-            .max_by_key(|reader| {
-                (
-                    self.starved(reader),
-                    reader.request.ticket.active(),
-                    reader.id,
-                )
-            })
+            .filter(|reader| reader.ticket.valid())
+            .max_by_key(|reader| (self.starved(reader), reader.ticket.active(), reader.id))
     }
 
     fn plan(&mut self) -> Option<Fetch> {
         let reader = self.leading()?;
+        let origin = reader.origin.as_ref()?;
         let starved = self.starved(reader);
         if self.halted && !starved {
             return None;
@@ -352,8 +490,8 @@ impl Entry {
         } else {
             FULL_REQUEST
         };
-        if !reader.request.ticket.active() {
-            let left = reader.request.reserve.saturating_sub(start);
+        if !reader.ticket.active() {
+            let left = reader.reserve.saturating_sub(start);
             if left == 0 && !starved {
                 return None;
             }
@@ -370,8 +508,8 @@ impl Entry {
             start,
             end,
             length,
-            url: reader.request.url.clone(),
-            cache: reader.request.cache.clone(),
+            url: origin.url.clone(),
+            cache: origin.cache.clone(),
         };
         self.halted = false;
         self.request_size = size;
@@ -379,11 +517,19 @@ impl Entry {
     }
 
     /// Whether a response still to deliver `cursor..end` is worth finishing.
-    fn interest(&self, cursor: u64, end: u64) -> Interest {
+    fn interest(&mut self, cursor: u64, end: u64) -> Interest {
         if self.readers.is_empty() {
-            return self.unread_since.map_or(Interest::Obsolete, |since| {
-                Interest::Unread(since + UNREAD_GRACE)
-            });
+            return match self.unread_since.map(|since| since + UNREAD_GRACE) {
+                Some(deadline) if Instant::now() < deadline => Interest::Unread(deadline),
+                _ => {
+                    // Decided under the lock, so no reader joins an ending stream.
+                    self.downloading &= self.converted.is_none();
+                    Interest::Obsolete
+                }
+            };
+        }
+        if self.converted.is_some() {
+            return Interest::Wanted;
         }
         match self.leading().filter(|reader| self.starved(reader)) {
             Some(reader)
@@ -395,6 +541,18 @@ impl Entry {
         }
     }
 
+    /// Whether a converted stream that delivered `total` bytes should continue.
+    fn has_room(&self, total: u64) -> bool {
+        self.readers.iter().any(|reader| {
+            let limit = if reader.ticket.active() {
+                reader.position + READ_AHEAD
+            } else {
+                reader.reserve.max(reader.position + 1)
+            };
+            total < limit
+        })
+    }
+
     /// The block this entry can best do without. `spare` also gives up bytes
     /// close behind the reader, which only matters when nothing else is left.
     fn victim(&self, spare: bool) -> Option<u64> {
@@ -403,10 +561,10 @@ impl Entry {
         }
         let behind = if spare { 0 } else { KEEP_BEHIND };
         let outside = |start: &u64| {
+            let len = self.blocks[start].len() as u64;
             *start >= KEEP_HEAD
                 && self.readers.iter().all(|reader| {
-                    start + BLOCK + behind <= reader.position
-                        || *start > reader.position + READ_AHEAD
+                    start + len + behind <= reader.position || *start > reader.position + READ_AHEAD
                 })
         };
         let nearest = self.readers.iter().map(|r| r.position).min()?;
@@ -426,16 +584,25 @@ impl State {
 
     fn reset(&mut self, key: &str) {
         if let Some(entry) = self.entries.get_mut(key) {
-            let blocks = std::mem::take(&mut entry.blocks);
-            self.bytes -= blocks.values().map(|b| b.len() as u64).sum::<u64>();
+            self.bytes -= entry.size();
+            entry.blocks.clear();
             entry.length = None;
             entry.downloaded_to = 0;
         }
     }
 
     fn sweep(&mut self) {
+        let bytes = &mut self.bytes;
         self.entries.retain(|_, entry| {
-            entry.downloading || !entry.readers.is_empty() || !entry.blocks.is_empty()
+            // The rest of an unfinished conversion can never be requested.
+            let usable = entry.converted.is_none() || entry.length.is_some();
+            let keep = entry.downloading
+                || !entry.readers.is_empty()
+                || (usable && !entry.blocks.is_empty());
+            if !keep {
+                *bytes -= entry.size();
+            }
+            keep
         });
     }
 
@@ -458,6 +625,11 @@ impl State {
                 break;
             };
             let entry = self.entries.get_mut(&key).expect("chosen above");
+            if entry.converted.is_some() && entry.readers.is_empty() {
+                self.bytes -= entry.size();
+                entry.blocks.clear();
+                continue;
+            }
             let start = entry.victim(spare).expect("chosen above");
             if let Some(block) = entry.blocks.remove(&start) {
                 self.bytes -= block.len() as u64;
@@ -521,7 +693,7 @@ impl Shared {
         entry.halted = true;
         for reader in &entry.readers {
             if failure.replaced
-                && let Some(cache) = &reader.request.cache
+                && let Some(cache) = reader.origin.as_ref().and_then(|o| o.cache.as_ref())
             {
                 cache.invalidate();
             }
@@ -529,6 +701,20 @@ impl Shared {
                 let _ = reader.failure.set(failure.message.clone());
             }
         }
+        self.changed.notify_all();
+    }
+
+    /// Ends a conversion with its length, or `None` when nobody was reading it.
+    fn converted(&self, key: &str, id: u64, result: Result<Option<u64>, Failure>) {
+        let mut state = self.lock();
+        if let Some(entry) = state.entry(key, id) {
+            entry.downloading = false;
+            match result {
+                Ok(length) => entry.length = length,
+                Err(failure) => entry.fail_readers(&failure.message),
+            }
+        }
+        state.sweep();
         self.changed.notify_all();
     }
 
@@ -541,12 +727,7 @@ impl Shared {
             match interest {
                 Interest::Wanted => wake.notified().await,
                 Interest::Unread(deadline) => {
-                    if tokio::time::timeout_at(deadline, wake.notified())
-                        .await
-                        .is_err()
-                    {
-                        return;
-                    }
+                    let _ = tokio::time::timeout_at(deadline, wake.notified()).await;
                 }
                 Interest::Obsolete => return,
             }
@@ -564,10 +745,10 @@ impl Shared {
         loop {
             source.ticket.check()?;
             let Some(entry) = state.entry(&source.key, source.entry) else {
-                return Err(io::Error::new(
-                    io::ErrorKind::Interrupted,
-                    "Playback was replaced.",
-                ));
+                return Err(match source.failure.get() {
+                    Some(message) => io::Error::other(message.clone()),
+                    None => replaced(),
+                });
             };
             let index = entry
                 .readers
@@ -577,10 +758,9 @@ impl Shared {
             entry.readers[index].position = position;
             let found = match entry.length {
                 Some(length) if position >= length => Some((position, Arc::from([]), length)),
-                Some(length) => entry
+                length => entry
                     .block(position)
-                    .map(|(start, bytes)| (start, bytes.clone(), length)),
-                None => None,
+                    .map(|(start, bytes)| (start, bytes.clone(), length.unwrap_or(u64::MAX))),
             };
             entry.readers[index].waiting = found.is_none();
             if !asked {
@@ -615,7 +795,7 @@ impl Shared {
                     .readers
                     .iter()
                     .find(|reader| reader.id == source.reader)
-                    .and_then(|reader| reader.request.cache.clone())
+                    .and_then(|reader| reader.origin.as_ref()?.cache.clone())
             };
             if position >= end {
                 return true;
@@ -680,6 +860,31 @@ async fn download(shared: Arc<Shared>, http: StreamHttp, key: String, id: u64, w
     }
 }
 
+async fn convert(
+    shared: Arc<Shared>,
+    http: StreamHttp,
+    key: String,
+    id: u64,
+    wake: Arc<Notify>,
+    url: reqwest::Url,
+    cache: Option<Lease>,
+) {
+    let transfer = Transfer {
+        shared: &shared,
+        key: &key,
+        id,
+        wake: &wake,
+    };
+    let stored = cache
+        .as_ref()
+        .and_then(|cache| Some((cache, cache.complete_length()?)));
+    let result = match stored {
+        Some((cache, length)) => transfer.replay(cache, length).await,
+        None => transfer.encode(&http, url, cache.as_ref()).await,
+    };
+    shared.converted(&key, id, result);
+}
+
 struct Transfer<'a> {
     shared: &'a Shared,
     key: &'a str,
@@ -697,6 +902,102 @@ impl Transfer<'_> {
         }
     }
 
+    /// Waits until a reader needs more than `total` bytes. `false` once none will.
+    async fn room(&self, total: u64) -> bool {
+        loop {
+            let interest = {
+                let mut state = self.shared.lock();
+                let Some(entry) = state.entry(self.key, self.id) else {
+                    return false;
+                };
+                if entry.has_room(total) {
+                    return true;
+                }
+                entry.interest(total, total)
+            };
+            match interest {
+                Interest::Wanted => self.wake.notified().await,
+                Interest::Unread(deadline) => {
+                    let _ = tokio::time::timeout_at(deadline, self.wake.notified()).await;
+                }
+                Interest::Obsolete => return false,
+            }
+        }
+    }
+
+    /// Returns the length of a complete body, or `None` when it was abandoned.
+    async fn encode(
+        &self,
+        http: &StreamHttp,
+        url: reqwest::Url,
+        cache: Option<&Lease>,
+    ) -> Result<Option<u64>, Failure> {
+        let request = http.client().map_err(|e| e.to_string())?.get(url).send();
+        let Some(response) = self.wanted(0, 0, request).await else {
+            return Ok(None);
+        };
+        let mut response = response
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(network_error)?;
+        if response.status().is_redirection() {
+            return Err(REDIRECTED.into());
+        }
+        let mut total = 0;
+        let mut block = Vec::new();
+        let store = |block: &mut Vec<u8>, end: u64| {
+            if let Some(cache) = cache {
+                let start = end - block.len() as u64;
+                tokio::task::block_in_place(|| cache.store(start, block, None));
+                block.clear();
+            }
+        };
+        while self.room(total).await {
+            let Some(chunk) = self.wanted(0, 0, response.chunk()).await else {
+                break;
+            };
+            let Some(chunk) = chunk.map_err(|_| CONVERSION_INTERRUPTED)? else {
+                store(&mut block, total);
+                if let Some(cache) = cache {
+                    tokio::task::block_in_place(|| cache.finish(total));
+                }
+                return Ok(Some(total));
+            };
+            self.shared.publish(self.key, self.id, total, &chunk);
+            if cache.is_none() {
+                total += chunk.len() as u64;
+                continue;
+            }
+            let mut chunk = &chunk[..];
+            while !chunk.is_empty() {
+                let room = BLOCK as usize - block.len();
+                let (head, rest) = chunk.split_at(chunk.len().min(room));
+                block.extend_from_slice(head);
+                total += head.len() as u64;
+                chunk = rest;
+                if block.len() == BLOCK as usize {
+                    store(&mut block, total);
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    async fn replay(&self, cache: &Lease, length: u64) -> Result<Option<u64>, Failure> {
+        let mut position = 0;
+        while position < length {
+            if !self.room(position).await {
+                return Ok(None);
+            }
+            let bytes = tokio::task::block_in_place(|| cache.read(position, BLOCK as usize))
+                .ok_or(
+                    "Cached audio is unavailable. Clear the audio cache in Settings and try again.",
+                )?;
+            self.shared.publish(self.key, self.id, position, &bytes);
+            position += bytes.len() as u64;
+        }
+        Ok(Some(length))
+    }
+
     async fn run(&self, http: &StreamHttp, fetch: &Fetch, cursor: &mut u64) -> Result<(), Failure> {
         let mut end = fetch.end;
         if let Some(cache) = &fetch.cache {
@@ -711,7 +1012,7 @@ impl Transfer<'_> {
             end = end.min(cache.next_block(fetch.start).unwrap_or(u64::MAX));
         }
         let request = http
-            .downloads()
+            .client()
             .map_err(|error| error.to_string())?
             .get(fetch.url.clone())
             .header(
@@ -797,7 +1098,7 @@ fn accepted(
     {
         Ok((length, length))
     } else if status.is_redirection() {
-        Err("The audio request was redirected. Use your server's final URL.".into())
+        Err(REDIRECTED.into())
     } else if !status.is_success() {
         Err(format!(
             "The server refused audio playback (HTTP {}).",

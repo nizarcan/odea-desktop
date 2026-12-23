@@ -65,7 +65,7 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
 - Recent collections and Home history stay on this computer across restarts and reset when a different server or account signs in
   successfully. Home also merges the recently played albums your server reports for this account. Saved search terms stay separate per server and account, up to 10, until removed on the search page. Playback updates Home
   and recent history locally; this history is not sent as a listening report.
-- Canceled in-flight audio reads can take up to their 15-second deadline to release their session reference. **Use LRCLIB for missing lyrics** cancels pending lookups
+- Stopping and signing out end audio downloads immediately. **Use LRCLIB for missing lyrics** cancels pending lookups
   when disabled and removes provider lyrics immediately.
 - Closing the track-details modal or signing out discards its in-memory snapshot. Closing a lyric-image preview returns to the selection;
   Cancel, closing the Lyrics panel or signing out discards the draft. Lyrics stay in memory until song change or sign-out, and Odea never

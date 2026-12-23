@@ -4,19 +4,18 @@ use crate::{
         api::Client,
         stream::{
             HttpSource, StreamHttp,
-            memory::{Buffers, Request, Ticket},
+            memory::{Buffers, Conversion, Request, Ticket},
         },
         test_server::{Server, response},
     },
     settings::ProxyConfig,
 };
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 #[test]
 #[ignore = "requires the disposable local Navidrome fixture"]
 fn local_navidrome_original_and_converted_streams_replay_complete_cached_bytes() {
-    use crate::navidrome::stream::forward::ForwardSource;
     let server = std::env::var("ODEA_TEST_SERVER").unwrap();
     assert!(server.starts_with("http://127.0.0.1:"));
     let client = Client::new(
@@ -49,15 +48,10 @@ fn local_navidrome_original_and_converted_streams_replay_complete_cached_bytes()
             } else {
                 plan.url.clone()
             };
-            let http = StreamHttp::new(ProxyConfig::Off);
-            let generation = Arc::new(AtomicU64::new(1));
             let mut source: Box<dyn Read> = if plan.ranged {
                 Box::new(open_original(url, lease))
             } else {
-                Box::new(
-                    ForwardSource::open_cached(&http, url, generation, 1, None, Some(lease))
-                        .unwrap(),
-                )
+                Box::new(open_converted(url, Some(lease)))
             };
             let mut bytes = Vec::new();
             source.read_to_end(&mut bytes).unwrap();
@@ -75,22 +69,33 @@ fn local_navidrome_original_and_converted_streams_replay_complete_cached_bytes()
     }
 }
 
-fn open_original(url: reqwest::Url, lease: Lease) -> HttpSource {
-    HttpSource::open(
-        &Buffers::new(StreamHttp::new(ProxyConfig::Off)),
-        "song",
-        Request {
-            url,
-            ticket: Ticket {
-                current: Arc::new(AtomicU64::new(1)),
-                generation: 1,
-                guard: None,
-            },
-            cache: Some(lease),
-            reserve: 0,
+fn request(url: reqwest::Url, lease: Option<Lease>) -> Request {
+    Request {
+        url,
+        ticket: Ticket {
+            current: Arc::new(AtomicU64::new(1)),
+            generation: 1,
+            guard: None,
         },
-    )
-    .unwrap()
+        cache: lease,
+        reserve: 0,
+    }
+}
+
+fn open_original(url: reqwest::Url, lease: Lease) -> HttpSource {
+    let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+    HttpSource::open(&buffers, "song", request(url, Some(lease))).unwrap()
+}
+
+fn open_converted(url: reqwest::Url, lease: Option<Lease>) -> HttpSource {
+    let buffers = Buffers::new(StreamHttp::new(ProxyConfig::Off));
+    let conversion = Conversion {
+        family: "song".into(),
+        start: 0.0,
+        kbps: 128,
+        seekable: true,
+    };
+    HttpSource::convert(&buffers, conversion, request(url, lease)).unwrap()
 }
 
 /// Memory serves a block before the download worker writes it to disk.
@@ -312,27 +317,22 @@ fn replay_and_seek_use_fetched_ranges_without_another_audio_request() {
 
 #[test]
 fn converted_bodies_replay_only_after_eof_and_offsets_do_not_share_partial_data() {
-    use crate::navidrome::stream::forward::ForwardSource;
     let f = Fixture::new();
     let count = Arc::new(AtomicUsize::new(0));
     let calls = count.clone();
     let data = vec![7; BLOCK + 43];
     let body = data.clone();
-    let server = Server::spawn(move |_| {
-        calls.fetch_add(1, Ordering::SeqCst);
-        response("200 OK", "", &body)
+    let server = Server::streaming(move |_, socket| {
+        let reply = response("200 OK", "", &body);
+        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            let _ = socket.write_all(&reply[..reply.len() - 43]);
+            let _ = socket.set_read_timeout(Some(Duration::from_secs(10)));
+            let _ = socket.read(&mut [0]);
+        } else {
+            let _ = socket.write_all(&reply);
+        }
     });
-    let open = |cache| {
-        ForwardSource::open_cached(
-            &StreamHttp::new(ProxyConfig::Off),
-            reqwest::Url::parse(&server.url).unwrap(),
-            Arc::new(AtomicU64::new(1)),
-            1,
-            None,
-            cache,
-        )
-        .unwrap()
-    };
+    let open = |cache| open_converted(reqwest::Url::parse(&server.url).unwrap(), cache);
     {
         let mut source = open(f.cache.open("a".repeat(64), true));
         let mut prefix = vec![0; BLOCK];
@@ -452,7 +452,6 @@ fn expiration_and_clear_preserve_unmanaged_files_and_explicit_downloads() {
 
 #[test]
 fn disk_full_during_atomic_publication_keeps_the_previous_block() {
-    use std::io::Write;
     let f = Fixture::new();
     std::fs::create_dir_all(&f.root).unwrap();
     storage::write(&f.root, 0, b"old").unwrap();

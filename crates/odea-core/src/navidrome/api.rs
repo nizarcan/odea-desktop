@@ -1214,23 +1214,11 @@ impl Client {
 
     pub(super) fn stream_client(
         proxy: &crate::settings::ProxyConfig,
-    ) -> Result<reqwest::blocking::Client, String> {
-        crate::http::blocking_builder(proxy)?
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(15))
-            // A redirected stream must not forward the credential-bearing URL.
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(network_error)
-    }
-
-    /// Like `stream_client`, for requests that can be abandoned mid-body.
-    pub(super) fn download_client(
-        proxy: &crate::settings::ProxyConfig,
     ) -> Result<reqwest::Client, String> {
         crate::http::client_builder(proxy)?
             .connect_timeout(Duration::from_secs(8))
             .read_timeout(Duration::from_secs(15))
+            // A redirected stream must not forward the credential-bearing URL.
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(network_error)
