@@ -32,12 +32,15 @@
     <control>keyboard</control>
   </supports>
   <releases>
-    <release version="0.4.0" date="2026-12-23" type="stable">
+    <release version="0.4.0" date="2026-12-24" type="stable">
       <description>
         <p>The first release under the Odea name, with a new icon and
         wordmark.</p>
         <p>Odea installs beside Navifast with its own profile. Sign in again
         and download any music you need offline.</p>
+        <p>Rewinding is instant, far seeks start sooner, covers and recently
+        streamed audio stay on disk, and the app sends far fewer requests to
+        your server.</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-12-14" type="stable">
