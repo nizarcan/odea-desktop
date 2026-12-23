@@ -37,13 +37,15 @@ Listening statistics are read-only.
 
 ## Ratings
 
-- Song and album `userRating` metadata supplies the account's initial rating. Opening a rating menu checks `getSong` or `getAlbum` for edits made in
-  other clients.
+- Song and album `userRating` metadata supplies the account's initial rating. Opening a rating menu uses the metadata already
+  held from this session, where an omitted rating means unrated, and sends no request.
+- A menu reads `getSong` or `getAlbum` only when the value comes from an earlier session or a download, or was last read or written here more
+  than five minutes ago.
 - Choosing 1 to 5 or clearing to 0 updates all open menus immediately and queues a desired-state journal job. The sync worker
   calls `setRating` through the same authenticated client and proxy policy as library requests, and reads the item with `getSong` or `getAlbum`
   only after an uncertain acknowledgement. Favorites use their own endpoints and state.
 - Writes serialize and coalesce rapid edits to the latest intention. A lagging menu read cannot undo an unsettled desired value;
-  once confirmed, a later menu read refreshes the shown rating from the server.
+  once confirmed, neither older metadata nor a menu opened in the next five minutes replaces it.
 - Rejected changes keep the intended value and identify the item under Settings > Sync with Retry or Dismiss. A pending durable
   edit suppresses ordinary rating-menu refreshes; a later menu read can observe external edits once local intent is confirmed.
 

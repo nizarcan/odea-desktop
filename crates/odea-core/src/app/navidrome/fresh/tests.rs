@@ -37,7 +37,7 @@ fn library(failing: Arc<Mutex<bool>>) -> (Server, Log) {
             }
             "getArtist" => r#""artist":{"name":"Dawn","album":[{"id":"a","name":"First"}]}"#.into(),
             "getArtistInfo2" => r#""artistInfo2":{"biography":"From the library"}"#.into(),
-            "getSong" => r#""song":{"id":"s","title":"One"}"#.into(),
+            "getSong" => r#""song":{"id":"s","title":"One","starred":"2026-01-01T00:00:00Z"}"#.into(),
             "star" | "unstar" | "setRating" => r#""openSubsonic":true"#.into(),
             "search3" => r#""searchResult3":{}"#.into(),
             "getAlbum" => {

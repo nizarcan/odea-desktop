@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::{App, favorites::Item};
 use crate::navidrome::{
-    api::RequestError,
+    api::{Collection, RequestError},
     backend::{Event, Request},
     ratings::Kind,
 };
@@ -25,6 +25,8 @@ struct Entry {
     flight: Option<Flight>,
     attempts: u8,
     durable: bool,
+    /// When this session last read or wrote the value. Metadata leaves it unknown.
+    age: super::fresh::Age,
 }
 
 #[derive(Clone, Copy)]
@@ -74,10 +76,18 @@ impl State {
                 flight: None,
                 attempts: 0,
                 durable: pending,
+                age: Default::default(),
             },
         );
         self.due.remove(&uri);
         self.failures.remove(&uri);
+    }
+
+    /// The journal confirmed a write made in this session.
+    pub(super) fn settled(&mut self, uri: &str) {
+        if let Some(entry) = self.entries.get_mut(uri) {
+            entry.age = super::fresh::Age::now();
+        }
     }
 
     pub fn value(&self, uri: &str) -> Option<u8> {
@@ -166,6 +176,7 @@ impl State {
             if entry.desired.is_none_or(|desired| desired == value) {
                 entry.confirmed = value;
                 entry.shown = value;
+                entry.age = super::fresh::Age::now();
                 if entry.desired.take().is_some() {
                     self.failures.remove(uri);
                 }
@@ -196,47 +207,112 @@ impl State {
 }
 
 impl App {
-    /// Resolve metadata once when opening a menu, never clone a collection per frame.
+    /// A menu shows the held value. Only a value from an earlier session, or one this
+    /// session wrote or read a while ago, asks the server again.
     pub fn prepare_rating(&mut self, uri: &str) {
-        if !self.ratings.entries.contains_key(uri) {
-            if self.ratings.entries.len() >= 1024 {
-                self.ratings.entries.retain(|_, entry| {
-                    entry.desired.is_some()
-                        || entry.flight.is_some()
-                        || entry.durable
-                        || entry.confirmed > 0
-                });
-            }
-            let Some(item) = self.favorite_item(uri) else {
-                return;
-            };
-            let (kind, id, name, value) = match item {
-                Item::Song(s) => (Kind::Song, s.id, s.title, s.user_rating),
-                Item::Album(a) => (Kind::Album, a.id, a.name, a.user_rating),
-                Item::Artist(_) => return,
-            };
-            let value = value.filter(|v| *v <= 5).unwrap_or(0);
-            self.ratings.entries.insert(
-                uri.into(),
-                Entry {
-                    kind,
-                    id,
-                    name,
-                    confirmed: value,
-                    shown: value,
-                    desired: None,
-                    flight: None,
-                    attempts: 0,
-                    durable: false,
-                },
-            );
-        }
-        if self.ratings.entries[uri].flight.is_none()
-            && !self.ratings.entries[uri].durable
-            && !self.offline()
-        {
+        if self.resolve_rating(uri) && !self.offline() {
             let op = self.ratings.begin(uri, None);
             self.send_rating(op);
+        }
+    }
+
+    /// Resolve metadata once when opening a menu, never clone a collection per frame.
+    /// Returns whether the value needs a read.
+    fn resolve_rating(&mut self, uri: &str) -> bool {
+        let known = self.ratings.entries.get(uri);
+        if known.is_some_and(|e| e.flight.is_some() || e.durable || e.desired.is_some()) {
+            return false;
+        }
+        if let Some(entry) = known.filter(|e| e.age.known()) {
+            return !entry.age.fresh();
+        }
+        let held = self.held_rating(uri);
+        let current = held.is_some();
+        if known.is_some() && !current {
+            return true;
+        }
+        let Some((kind, id, name, value)) = held.or_else(|| match self.favorite_item(uri)? {
+            Item::Song(s) => Some((Kind::Song, s.id, s.title, s.user_rating)),
+            Item::Album(a) => Some((Kind::Album, a.id, a.name, a.user_rating)),
+            Item::Artist(_) => None,
+        }) else {
+            return false;
+        };
+        if self.ratings.entries.len() >= 1024 {
+            self.ratings.entries.retain(|_, entry| {
+                entry.desired.is_some()
+                    || entry.flight.is_some()
+                    || entry.durable
+                    || entry.confirmed > 0
+            });
+        }
+        let value = value.filter(|v| *v <= 5).unwrap_or(0);
+        self.ratings.entries.insert(
+            uri.into(),
+            Entry {
+                kind,
+                id,
+                name,
+                confirmed: value,
+                shown: value,
+                desired: None,
+                flight: None,
+                attempts: 0,
+                durable: false,
+                age: Default::default(),
+            },
+        );
+        !current
+    }
+
+    /// The item as this session's responses describe it. They omit the rating of an unrated
+    /// item. Downloads and the favorites saved by an earlier session do not count.
+    fn held_rating(&self, uri: &str) -> Option<(Kind, String, String, Option<u8>)> {
+        let search = &self.presentation.navidrome_search;
+        let favorites = &self.presentation.navidrome_favorites;
+        let favorites = favorites.age.known().then_some(&favorites.list);
+        let browse = self.browse.current();
+        let (kind, id) = uri.strip_prefix("navidrome:")?.split_once(':')?;
+        let id = super::decode(id)?;
+        if kind == "track" {
+            let playlist = match search.collection.get() {
+                Some(Collection::Playlist { songs, .. }) => songs.as_slice(),
+                _ => &[],
+            };
+            let queue = &self.transport.queue;
+            let queued = queue
+                .context()
+                .iter()
+                .chain(self.transport.song())
+                .chain(queue.upcoming().iter().filter_map(|e| queue.song(e)))
+                .filter(|_| !self.download_ready(&id));
+            let song = playlist
+                .iter()
+                .chain(self.album.iter().flat_map(|album| &album.song))
+                .chain(browse.into_iter().flat_map(|list| list.songs()))
+                .chain(search.catalogue.get().into_iter().flat_map(|c| &c.song))
+                .chain(favorites.into_iter().flat_map(|c| &c.song))
+                .chain(queued)
+                .find(|song| song.id == id)?;
+            Some((Kind::Song, id, song.title.clone(), song.user_rating))
+        } else if kind == "album" {
+            let discography = match search.collection.get() {
+                Some(Collection::Artist { albums, .. }) => albums.as_slice(),
+                _ => &[],
+            };
+            let album = self
+                .album
+                .iter()
+                .chain(discography)
+                .chain(search.appearances.get().into_iter().flatten())
+                .chain(browse.into_iter().flat_map(|list| list.albums()))
+                .chain(search.catalogue.get().into_iter().flat_map(|c| &c.album))
+                .chain(favorites.into_iter().flat_map(|c| &c.album))
+                .chain(&self.albums)
+                .find(|album| album.id == id)?;
+            Some((Kind::Album, id, album.name.clone(), album.user_rating))
+        } else {
+            None
         }
     }
 
@@ -255,7 +331,7 @@ impl App {
                 return;
             }
             if !self.ratings.entries.contains_key(&uri) {
-                self.prepare_rating(&uri);
+                self.resolve_rating(&uri);
             }
             let Some(e) = self.ratings.entries.get(&uri) else {
                 return;

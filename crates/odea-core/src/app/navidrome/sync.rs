@@ -214,6 +214,9 @@ impl App {
             for (key, entry) in previous.pending {
                 if !journal.pending.contains_key(&key) {
                     self.apply_sync_value(&entry.work, false);
+                    if let Work::Rating { kind, id, .. } = &entry.work {
+                        self.ratings.settled(&kind.uri(id));
+                    }
                 }
             }
         } else {

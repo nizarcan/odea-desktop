@@ -17,6 +17,7 @@ fn state(kind: Kind) -> (State, String) {
             flight: None,
             attempts: 0,
             durable: false,
+            age: Default::default(),
         },
     );
     (state, uri)
@@ -168,4 +169,75 @@ fn durable_rating_holds_invalidate_pre_edit_reads_and_settle_without_flickering(
     state.received(&uri, read, Ok(2));
     assert_eq!(state.value(&uri), Some(5));
     assert!(!state.entries[&uri].durable);
+}
+
+#[test]
+fn opening_a_rating_menu_uses_held_metadata_and_a_rating_is_written_once() {
+    use crate::app::navidrome::{
+        encode,
+        fresh::{
+            Age,
+            tests::{open, settle, taken, with_library},
+        },
+    };
+    use crate::model::Page;
+    with_library(|app, host, log, _| {
+        app.demo = false;
+        app.open_sync();
+        open(app, host, Page::Album(encode("a")));
+        taken(log);
+        let song = Kind::Song.uri("a-1");
+        for uri in [&song, &song, &Kind::Album.uri("a")] {
+            app.prepare_rating(uri);
+            assert_eq!(
+                app.ratings.value(uri),
+                Some(0),
+                "an omitted rating is unrated"
+            );
+            settle(app, host);
+        }
+        assert_eq!(taken(log), [""; 0], "3 before");
+
+        app.rating_action(Action::Set {
+            uri: song.clone(),
+            value: 4,
+        });
+        assert_eq!(app.ratings.value(&song), Some(4));
+        let started = Instant::now();
+        while app.sync.pending() > 0 {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            settle(app, host);
+        }
+        app.prepare_rating(&song);
+        settle(app, host);
+        assert_eq!(
+            app.ratings.value(&song),
+            Some(4),
+            "older metadata cannot undo it"
+        );
+        assert_eq!(taken(log), ["setRating"]);
+
+        app.ratings.entries.get_mut(&song).unwrap().age = Age::expired();
+        app.prepare_rating(&song);
+        settle(app, host);
+        assert_eq!(taken(log), ["getSong"]);
+    });
+}
+
+#[test]
+fn ratings_saved_by_an_earlier_session_are_read_unless_this_session_has_metadata() {
+    with_app(|app, _| {
+        let id = "song:/α";
+        let uri = Kind::Song.uri(id);
+        app.ratings
+            .hold(Kind::Song, id.into(), "First".into(), 5, false);
+        assert!(!app.resolve_rating(&uri));
+        assert_eq!(app.ratings.value(&uri), Some(0));
+
+        app.album = None;
+        app.ratings
+            .hold(Kind::Song, id.into(), "First".into(), 5, false);
+        assert!(app.resolve_rating(&uri));
+        assert_eq!(app.ratings.value(&uri), Some(5));
+    });
 }
