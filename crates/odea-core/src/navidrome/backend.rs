@@ -1044,7 +1044,7 @@ async fn execute(
             SearchPart::Playlists => Event::Playlists {
                 session,
                 request,
-                result: client.matching_playlists(&query).await,
+                result: client.playlists_with_role().await,
             },
         },
         Request::Collection {

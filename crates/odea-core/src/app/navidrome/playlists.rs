@@ -71,6 +71,7 @@ pub struct State {
     edits: u64,
     asked: u64,
     destinations_asked: u64,
+    pub(super) search_asked: u64,
     held: u64,
     readback: Option<(Page, Instant)>,
     backoff: u32,
@@ -78,6 +79,10 @@ pub struct State {
 }
 
 impl State {
+    pub(super) fn edits(&self) -> u64 {
+        self.edits
+    }
+
     /// A page read that started after the acknowledgement is the newer truth.
     pub(super) fn observed(&mut self, page: Option<&Page>) {
         if let Some(Page::Playlist(id)) = page
@@ -557,13 +562,14 @@ impl App {
     /// Every reader shares one full list, whichever of them asked for it.
     /// `asked` is how many acknowledged edits preceded the request. Readers can overlap, so
     /// an answer older than the held list is dropped.
-    fn received_playlists(&mut self, all: Vec<Playlist>, asked: u64) {
+    pub(super) fn received_playlists(&mut self, all: Vec<Playlist>, asked: u64) {
         let owner = self.playlist_owner_filter();
         let state = &mut self.presentation.navidrome_playlists;
         if asked < state.held {
             return;
         }
         state.held = asked;
+        self.playlists_revision = self.playlists_revision.wrapping_add(1);
         state.overlays.retain(|id, p| {
             p.is_some()
                 || all.iter().any(|p| &p.id == id)
@@ -600,9 +606,11 @@ impl App {
                         let asked = state.asked;
                         self.received_playlists(all, asked);
                     }
-                    Err(error) => state.list.refresh(Err(error)),
+                    Err(error) => {
+                        state.list.refresh(Err(error));
+                        self.playlists_revision = self.playlists_revision.wrapping_add(1);
+                    }
                 }
-                self.playlists_revision = self.playlists_revision.wrapping_add(1);
             }
             Event::PlaylistDestinations { session, result } if session == self.session => {
                 state.destinations_loading = false;
@@ -614,7 +622,6 @@ impl App {
                         let all = state.all.iter().flatten();
                         state.destinations =
                             Loadable::Loaded(all.filter(|p| owner.shows(p)).cloned().collect());
-                        self.playlists_revision = self.playlists_revision.wrapping_add(1);
                     }
                     Err(error) => state.destinations.refresh(Err(error)),
                 }
@@ -1297,8 +1304,8 @@ mod tests {
                 assert_eq!(ids(&app.presentation.navidrome_search.playlists), own);
                 assert_eq!(app.playlist_admin(), admin);
 
+                // The page shares the list the search read.
                 app.ui_action(UiAction::Open(Page::Playlists), host);
-                receive(app);
                 assert_eq!(ids(&app.presentation.navidrome_playlists.list), own);
                 app.playlist_action(super::Action::LoadDestinations);
                 receive(app);

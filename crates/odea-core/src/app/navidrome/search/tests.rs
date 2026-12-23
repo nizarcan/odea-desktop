@@ -380,3 +380,29 @@ fn next_search_event(app: &App) -> Event {
         }
     }
 }
+
+#[test]
+fn searches_share_one_playlist_read() {
+    use crate::app::navidrome::fresh::tests::{expire, settle, taken, with_library};
+    with_library(|app, host, log, failing| {
+        app.demo = false;
+        for (term, matches) in [("m", 1), ("mi", 1), ("mist", 0)] {
+            app.edit_search(term.into(), host);
+            app.search_action(Action::Submit, host);
+            settle(app, host);
+            let found = app.presentation.navidrome_search.playlists.get().unwrap();
+            assert_eq!(found.len(), matches, "{term}");
+        }
+        let lists = taken(log).into_iter().filter(|e| e == "getPlaylists");
+        assert_eq!(lists.count(), 1, "3 before");
+
+        expire(app);
+        *failing.lock().unwrap() = true;
+        app.edit_search("mix".into(), host);
+        app.search_action(Action::Submit, host);
+        settle(app, host);
+        let found = app.presentation.navidrome_search.playlists.get().unwrap();
+        assert_eq!(found.len(), 1, "a failed refresh keeps the matches");
+        assert!(taken(log).contains(&"getPlaylists".into()));
+    });
+}

@@ -51,7 +51,7 @@ Library reads share request slots and a navigation cancellation group. Paged que
 ## Search and playlist lists
 
 - Search waits for a 300 ms pause in typing or an explicit submission. It sends `search3` and resolves playlist matches locally, requesting `getPlaylists` only
-  when the shared playlist list is not already loaded. Editing or clearing the term cancels both requests; responses must match the session and
+  when the shared playlist list is not loaded or no longer [fresh](#page-freshness), and that answer becomes the shared list. Editing or clearing the term cancels both requests; responses must match the session and
   current query generation. Retry repeats only the failed request.
 - Opening a playlist loads its ordered songs with `getPlaylist`. The Playlists page requests the full accessible list with `getPlaylists`, independently of search;
   Refresh keeps existing rows if it fails.

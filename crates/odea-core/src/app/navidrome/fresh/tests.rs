@@ -93,6 +93,8 @@ fn busy(app: &App) -> bool {
         || search.collection.is_loading()
         || search.artist_info.is_loading()
         || search.appearances.is_loading()
+        || search.catalogue.is_loading()
+        || search.playlists.is_loading()
 }
 
 /// Waits for replies, then long enough for a request nobody expected to be logged.

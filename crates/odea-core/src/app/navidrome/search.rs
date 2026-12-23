@@ -155,22 +155,20 @@ impl App {
         if search.committed.is_empty() {
             return;
         }
-        if part == SearchPart::Playlists
-            && !force_network
-            && let Some(list) = self.presentation.navidrome_playlists.list.get()
-        {
-            let needle = search.committed.to_lowercase();
-            let matched = list
-                .iter()
-                .filter(|item| item.name.to_lowercase().contains(&needle))
-                .cloned()
-                .collect();
-            self.presentation.navidrome_search.playlists = Loadable::Loaded(matched);
-            return;
+        let mut shown = false;
+        if part == SearchPart::Playlists {
+            shown = !force_network && self.match_playlists();
+            let playlists = &mut self.presentation.navidrome_playlists;
+            if shown && (playlists.age.fresh() || self.client.is_none()) {
+                return;
+            }
+            playlists.search_asked = playlists.edits();
         }
+        let search = &self.presentation.search;
         let state = &mut self.presentation.navidrome_search;
         match part {
             SearchPart::Catalogue => state.catalogue = Loadable::Loading,
+            SearchPart::Playlists if shown => {}
             SearchPart::Playlists => state.playlists = Loadable::Loading,
         }
         if let Some(client) = &self.client {
@@ -188,9 +186,23 @@ impl App {
         }
     }
 
+    /// Find the term in the held playlist list, if there is one.
+    fn match_playlists(&mut self) -> bool {
+        let Some(list) = self.presentation.navidrome_playlists.list.get() else {
+            return false;
+        };
+        let needle = self.presentation.search.committed.to_lowercase();
+        let matched = list
+            .iter()
+            .filter(|item| item.name.to_lowercase().contains(&needle))
+            .cloned()
+            .collect();
+        self.presentation.navidrome_search.playlists = Loadable::Loaded(matched);
+        true
+    }
+
     pub(super) fn search_event(&mut self, event: Event) {
         let serial = self.presentation.search.serial;
-        let owner = self.playlist_owner_filter();
         let state = &mut self.presentation.navidrome_search;
         match event {
             Event::Catalogue {
@@ -204,9 +216,16 @@ impl App {
                 session,
                 request,
                 result,
-            } if session == self.session && request == serial => {
-                state.playlists = Loadable::from_result(result.map(|all| owner.visible(&all)))
-            }
+            } if session == self.session && request == serial => match result {
+                Ok(all) => {
+                    let asked = self.presentation.navidrome_playlists.search_asked;
+                    self.received_playlists(all, asked);
+                    self.apply_playlist_overlays();
+                    self.match_playlists();
+                }
+                // A failed refresh keeps the matches from the held list.
+                Err(error) => state.playlists.refresh(Err(error)),
+            },
             Event::Collection {
                 session,
                 request,

@@ -925,16 +925,6 @@ impl Client {
             .ok_or_else(|| "The server returned no search results object.".into())
     }
 
-    pub async fn matching_playlists(&self, query: &str) -> Result<Vec<Playlist>, String> {
-        let needle = query.to_lowercase();
-        Ok(self
-            .playlists_with_role()
-            .await?
-            .into_iter()
-            .filter(|item| item.name.to_lowercase().contains(&needle))
-            .collect())
-    }
-
     pub async fn playlists(&self) -> Result<Vec<NamedItem>, String> {
         Ok(self
             .playlist_destinations()
