@@ -47,7 +47,7 @@ are separate from the [stream cache](stream-cache.md).
   downloaded collection to resume listening after an offline launch.
 - Local files use the same seek, EQ, visualizer and prepared playback path as streaming. A missing local file reports an error
   instead of silently contacting the server in offline mode. Reconnect restores the saved credential flow.
-- Artwork and lyrics are not downloaded; offline playback makes no server or LRCLIB requests.
+- Artwork and lyrics are not downloaded, but covers saved while browsing are shown; offline playback makes no server or LRCLIB requests.
 - Downloads stay until removed, including across sign-out, and are not subject to stream-cache eviction. They are ordinary
   unencrypted media and metadata protected by your OS account. No credentials or signed URLs
   are stored.

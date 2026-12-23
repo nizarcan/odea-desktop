@@ -103,6 +103,50 @@ fn mounted_artwork_keeps_its_resolution_and_releases_it_after_navigation() {
 }
 
 #[test]
+fn a_loaded_larger_cover_supplies_a_smaller_one_without_a_request() {
+    let server = crate::navidrome::test_server::Server::spawn(|request| {
+        panic!("unexpected request {request}");
+    });
+    let mut rt = runtime("settings", "restored,no-art");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(600, 600, image::Rgb([120, 40, 20]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let bytes: Arc<[u8]> = png.into_inner().into();
+    rt.update(|s, _| {
+        s.app.client = Some(
+            crate::navidrome::api::Client::new(
+                &server.url,
+                "listener",
+                "dummy".into(),
+                &crate::settings::ProxyConfig::Off,
+            )
+            .unwrap(),
+        );
+        s.window.covers.borrow_mut().insert(
+            presentation::artwork_uri(s.app.session, "cover", CoverSize::Detail),
+            Cover {
+                image: image::RgbaImage::new(600, 600),
+                preview: image::RgbaImage::new(64, 64),
+                bytes,
+                color: None,
+            },
+        );
+        s.request_cover("cover", CoverSize::Sleeve);
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while rt.state.cover_image("cover", CoverSize::Sleeve).1.is_none() {
+        assert!(std::time::Instant::now() < deadline, "cover timed out");
+        rt.update(|s, _| {
+            s.app.poll(&s.window);
+        });
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let sleeve = rt.state.cover_image("cover", CoverSize::Sleeve).1.unwrap();
+    assert_eq!(sleeve.size(), (300, 300));
+}
+
+#[test]
 fn library_options_switch_views_and_restore_the_hidden_sidebar() {
     let click = rune::accesskit::Action::Click;
     for flags in ["restored", "restored,light"] {

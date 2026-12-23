@@ -30,9 +30,30 @@ impl CoverSize {
             Self::Original => 2048,
         }
     }
+
+    /// Sizes that can supply this one locally, closest first.
+    pub fn larger(self) -> impl Iterator<Item = Self> {
+        [
+            Self::Thumbnail,
+            Self::Sleeve,
+            Self::Detail,
+            Self::Portrait,
+            Self::Original,
+        ]
+        .into_iter()
+        .filter(move |size| size.pixels() > self.pixels())
+    }
 }
 
 const MAX_JSON: usize = 16 * 1024 * 1024;
+pub(super) const MAX_COVER: usize = 8 * 1024 * 1024;
+
+pub struct CoverBytes {
+    pub bytes: Vec<u8>,
+    pub etag: Option<String>,
+    /// The server allows keeping a copy. Placeholder images do not.
+    pub storable: bool,
+}
 
 /// Older servers supply one artistId. OpenSubsonic can identify each credit.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -1139,7 +1160,13 @@ impl Client {
         Ok(info)
     }
 
-    pub async fn cover(&self, id: &str, size: CoverSize) -> Result<Vec<u8>, String> {
+    /// `None` means the copy named by `etag` is still current.
+    pub async fn cover(
+        &self,
+        id: &str,
+        size: CoverSize,
+        etag: Option<&str>,
+    ) -> Result<Option<CoverBytes>, String> {
         if self.offline {
             return Err("Artwork is unavailable offline.".into());
         }
@@ -1147,15 +1174,28 @@ impl Client {
         if size != CoverSize::Original {
             params.push(("size", size.pixels().to_string()));
         }
-        let mut response = self
-            .http
-            .get(self.url("getCoverArt", &params))
+        let mut request = self.http.get(self.url("getCoverArt", &params));
+        if let Some(etag) = etag {
+            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        let mut response = request
             .send()
             .await
             .map_err(network_error)?
             .error_for_status()
             .map_err(network_error)?;
-        const MAX_COVER: usize = 8 * 1024 * 1024;
+        if etag.is_some() && response.status() == reqwest::StatusCode::NOT_MODIFIED {
+            return Ok(None);
+        }
+        let header = |name| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+        };
+        let etag = header(reqwest::header::ETAG).map(str::to_owned);
+        let storable = !header(reqwest::header::CACHE_CONTROL)
+            .is_some_and(|value| value.to_ascii_lowercase().contains("no-store"));
         let capacity = response
             .content_length()
             .map_or(0, |n| (n as usize).min(MAX_COVER));
@@ -1166,7 +1206,11 @@ impl Client {
             }
             bytes.extend_from_slice(&chunk);
         }
-        Ok(bytes)
+        Ok(Some(CoverBytes {
+            bytes,
+            etag,
+            storable,
+        }))
     }
 
     pub(crate) async fn download_allowed(&self) -> Result<bool, String> {
@@ -1384,7 +1428,8 @@ mod tests {
             ("detail", CoverSize::Detail),
             ("portrait", CoverSize::Portrait),
         ] {
-            assert_eq!(client.cover(id, size).await.unwrap(), b"binary bytes");
+            let cover = client.cover(id, size, None).await.unwrap().unwrap();
+            assert_eq!(cover.bytes, b"binary bytes");
         }
     }
 

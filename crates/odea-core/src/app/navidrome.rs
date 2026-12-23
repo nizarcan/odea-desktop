@@ -767,6 +767,11 @@ impl App {
         self.prepare_next();
     }
 
+    /// Covers already in memory stay visible.
+    pub fn clear_saved_covers(&self) {
+        self.backend.send(Request::ClearCovers);
+    }
+
     pub fn mark_dirty(&mut self) {
         self.dirty.get_or_insert_with(Instant::now);
     }

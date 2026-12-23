@@ -200,6 +200,7 @@ pub enum Request {
         id: String,
         cached: Option<Arc<[u8]>>,
     },
+    ClearCovers,
     Save {
         path: std::path::PathBuf,
         json: String,
@@ -396,7 +397,8 @@ pub struct Backend {
 
 impl Backend {
     pub fn spawn(wake: Arc<dyn Fn() + Send + Sync>, dirs: crate::paths::AppDirs) -> Self {
-        Self::with_store(wake, move || {
+        let covers = dirs.cache.join("covers");
+        Self::with_store(wake, covers, move || {
             #[cfg(not(test))]
             let credentials = Store::new(dirs);
             #[cfg(test)]
@@ -407,6 +409,7 @@ impl Backend {
 
     fn with_store(
         wake: Arc<dyn Fn() + Send + Sync>,
+        covers: std::path::PathBuf,
         create_store: impl FnOnce() -> Store + Send + 'static,
     ) -> Self {
         let (send, mut requests) = tokio::sync::mpsc::unbounded_channel();
@@ -499,7 +502,7 @@ impl Backend {
                 // Partition concurrency budgets so bulk covers, multi-page scans,
                 // and external LRCLIB calls never starve playback or navigation.
                 let permits = Arc::new(tokio::sync::Semaphore::new(4));
-                let cover_permits = Arc::new(tokio::sync::Semaphore::new(4));
+                let covers = Arc::new(super::covers::Covers::new(covers));
                 let background_permits = Arc::new(tokio::sync::Semaphore::new(2));
                 let mut tasks = tokio::task::JoinSet::new();
                 let mut scrobbles = tokio::task::JoinSet::new();
@@ -651,14 +654,17 @@ impl Backend {
                                 Request::Cover { size, session, client, id, cached } => {
                                     let events = events.clone();
                                     let wake = wake.clone();
-                                    let cover_permits = cover_permits.clone();
+                                    let covers = covers.clone();
                                     tasks.spawn(async move {
-                                        let event = execute_cover(size, session, client, id, cached, Some(&cover_permits)).await;
-                                        if let Some(event) = event {
-                                            let _ = events.send(event);
+                                        covers.run(size, client, &id, cached, |result| {
+                                            let _ = events.send(Event::Cover { size, session, id: id.clone(), result });
                                             wake();
-                                        }
+                                        }).await;
                                     });
+                                }
+                                Request::ClearCovers => {
+                                    let covers = covers.clone();
+                                    deletions.spawn(async move { covers.clear().await; });
                                 }
                                 request => {
                                     let events = events.clone();
@@ -1080,14 +1086,9 @@ async fn execute(
             result: client.artist_cover(&id).await,
             id,
         },
-        Request::Cover {
-            size,
-            session,
-            client,
-            id,
-            cached,
-        } => return execute_cover(size, session, client, id, cached, None).await,
         Request::StreamingPlan { .. }
+        | Request::Cover { .. }
+        | Request::ClearCovers
         | Request::CancelLyrics
         | Request::RestoreSession { .. }
         | Request::CancelSessionRestore
@@ -1115,40 +1116,6 @@ async fn execute(
     })
 }
 
-async fn execute_cover(
-    size: CoverSize,
-    session: u64,
-    client: Client,
-    id: String,
-    cached: Option<Arc<[u8]>>,
-    permits: Option<&tokio::sync::Semaphore>,
-) -> Option<Event> {
-    // Local re-decodes never touch the network; HTTP fetches release their
-    // permit before blocking image decode.
-    let bytes = match cached {
-        Some(bytes) => Ok(bytes),
-        None => {
-            let _permit = match permits {
-                Some(permits) => Some(permits.acquire().await.ok()?),
-                None => None,
-            };
-            client.cover(&id, size).await.map(Arc::from)
-        }
-    };
-    let result = match bytes {
-        Ok(bytes) => tokio::task::spawn_blocking(move || decode_cover(bytes, size))
-            .await
-            .unwrap_or_else(|_| Err("Artwork could not be decoded.".into())),
-        Err(error) => Err(error),
-    };
-    Some(Event::Cover {
-        size,
-        session,
-        id,
-        result,
-    })
-}
-
 fn write_text_atomic(path: &std::path::Path, json: &str) -> std::io::Result<()> {
     let parent = path
         .parent()
@@ -1159,7 +1126,7 @@ fn write_text_atomic(path: &std::path::Path, json: &str) -> std::io::Result<()> 
     crate::util::replace_file(&temporary, path)
 }
 
-fn decode_cover(bytes: Arc<[u8]>, size: CoverSize) -> Result<Cover, String> {
+pub(super) fn decode_cover(bytes: Arc<[u8]>, size: CoverSize) -> Result<Cover, String> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(&*bytes))
         .with_guessed_format()
         .map_err(|_| "Invalid artwork.")?;
@@ -1217,7 +1184,9 @@ mod tests {
 
         fn backend(&self) -> Backend {
             let store = self.store.clone();
-            Backend::with_store(Arc::new(|| {}), move || store)
+            Backend::with_store(Arc::new(|| {}), self.root.join("cache/covers"), move || {
+                store
+            })
         }
     }
 
@@ -1591,28 +1560,19 @@ mod tests {
             &crate::settings::ProxyConfig::Off,
         )
         .unwrap();
-        let Some(Event::Cover {
-            size: CoverSize::Sleeve,
-            session,
-            id,
-            result: Ok(cover),
-        }) = execute(
-            Request::Cover {
-                size: CoverSize::Sleeve,
-                session: 42,
-                client,
-                id: "cover:/🌍".into(),
-                cached: Some(bytes.clone()),
-            },
-            &fixture.store.lease(Slot::Navidrome),
-            &super::super::lyrics::lrclib::Lookup::default(),
+        let replies = std::cell::RefCell::new(Vec::new());
+        Arc::new(crate::navidrome::covers::Covers::new(
+            fixture.root.join("covers"),
+        ))
+        .run(
+            CoverSize::Sleeve,
+            client,
+            "cover:/🌍",
+            Some(bytes.clone()),
+            |result| replies.borrow_mut().push(result),
         )
-        .await
-        else {
-            panic!("cached artwork should decode without contacting the server");
-        };
-        assert_eq!(session, 42);
-        assert_eq!(id, "cover:/🌍");
+        .await;
+        let cover = replies.into_inner().pop().unwrap().unwrap();
         assert_eq!(cover.image.dimensions(), (300, 150));
         assert_eq!(cover.preview.dimensions(), (64, 32));
         assert!(Arc::ptr_eq(&bytes, &cover.bytes));
@@ -1677,6 +1637,7 @@ mod tests {
             Arc::new(move || {
                 let _ = send.send(());
             }),
+            fixture.root.join("cache/covers"),
             move || store,
         );
         backend.send(Request::Restore { session: 42 });

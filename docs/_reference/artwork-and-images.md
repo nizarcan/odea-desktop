@@ -1,12 +1,12 @@
 ---
 title: Artwork and images
 parent: How Odea connects
-description: Requested image sizes, memory budgets, mounted leases and saving original covers.
+description: Requested image sizes, the disk cache, memory budgets, mounted leases and saving original covers.
 nav_order: 24
 ---
 
-Artwork is fetched and decoded off the UI thread and held in memory under opaque, session-scoped keys. Authenticated image URLs
-never enter the interface or preferences.
+Artwork is fetched and decoded off the UI thread, held in memory under opaque, session-scoped keys and kept on disk under
+hashed names. Authenticated image URLs never enter the interface, preferences or cache.
 
 ## Requested sizes and decoding
 
@@ -27,6 +27,19 @@ never enter the interface or preferences.
 - Server-supplied artwork stays opaque: Odea requests IDs through the configured server and does not fetch external artist image
   URLs.
 
+## Disk cache
+
+- Resized covers are kept in `covers/` in the cache directory, up to 256 MiB. The least recently viewed files are removed first.
+- A file name is a hash of the server and account scope, cover ID and size. A file holds the image, its `ETag` and a digest. It
+  contains no ID, server address, account or credential, and another account cannot reuse it.
+- An ID ending in `_` and 16 lowercase hexadecimal digits names its content, so a saved copy needs no request.
+- Any other ID shows its saved copy at once, then asks the server at most once per app session with `If-None-Match`. The image is
+  replaced only when it changed; a failed check keeps it.
+- A larger copy of the same cover, in memory or on disk, is shrunk locally instead of requesting another size.
+- `no-store` responses (placeholders), originals and images that fail validation are never saved.
+- Writes replace files atomically. Damaged files are deleted and fetched again. Disk failures only cost a request.
+- Sign-out keeps the files. **Clear audio cache** in Settings also deletes them.
+
 ## Memory caches and leases
 
 - Decoded covers have a 32 MiB budget. A separate 64 MiB cache retains downloaded bytes and 64-pixel previews, so scrolling back
@@ -37,8 +50,7 @@ never enter the interface or preferences.
   under cache pressure, including the stationary player cover.
 - If the mounted working set exceeds its budget it takes priority until views release it; later polling trims the excess. While
   larger artwork loads, the best cached thumbnail stays visible.
-- Rune manages the GPU atlas separately. Sign-out clears both memory caches. Artwork remains in memory unless you explicitly save
-  a copy; explicit downloads do not download artwork.
+- Rune manages the GPU atlas separately. Sign-out clears both memory caches. Explicit downloads do not download artwork.
 
 ## Original cover viewer and Save
 
@@ -49,4 +61,4 @@ never enter the interface or preferences.
 - **Save** uses the validated original bytes for PNG or JPEG artwork, a matching file extension and a native file picker. One
   background export runs at a time, writes an exclusive sibling temporary file, syncs it and atomically replaces the selected
   path. Canceling the picker writes nothing.
-- This is not an automatic disk artwork cache. Offline mode fetches no artwork; sign-out clears what is held in memory.
+- Offline mode fetches no artwork. It shows saved covers, using a smaller copy when the requested size is not saved.

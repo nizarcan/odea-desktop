@@ -46,4 +46,4 @@ rejected, and authenticated URLs are never persisted.
   deletion fails, later launches do not restore the login and Odea reports the failure.
 - Sign-out stops playback and clears the signed-in account, library and artwork from memory. In-flight requests are canceled,
   queue restoration is deleted, and account-scoped checkpoints are discarded where their page says so. The sync journal, autoplay
-  exclusions, stream cache and explicit downloads follow the retention rules in their pages.
+  exclusions, stream cache, saved covers and explicit downloads follow the retention rules in their pages.

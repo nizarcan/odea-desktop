@@ -1087,9 +1087,18 @@ impl State {
 
     pub(crate) fn request_cover(&mut self, id: &str, size: CoverSize) {
         let key = presentation::artwork_uri(self.app.session, id, size);
-        let Some(cached) = self.window.covers.borrow_mut().visible(&key) else {
+        let mut covers = self.window.covers.borrow_mut();
+        let Some(cached) = covers.visible(&key) else {
             return;
         };
+        let cached = cached.or_else(|| {
+            size.larger().find_map(|larger| {
+                covers
+                    .bytes(&presentation::artwork_uri(self.app.session, id, larger))
+                    .filter(|bytes| !bytes.is_empty())
+            })
+        });
+        drop(covers);
         if let Some(client) = &self.app.client
             && self.app.requested_covers.insert(key)
         {

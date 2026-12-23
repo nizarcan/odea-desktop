@@ -419,6 +419,7 @@ pub(super) fn settings(v: &Paint<'_>) -> El {
         rows.push(v.button(&v.tr(mark("Clear audio cache")), false, |s, _| {
             let c = s.app.preferences.audio_cache;
             s.app.configure_audio_cache(c.enabled, c.limit_mib, true);
+            s.app.clear_saved_covers();
         }));
         page = page.child(section(v, &cache, rows));
     }

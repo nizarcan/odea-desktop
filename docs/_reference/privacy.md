@@ -52,7 +52,9 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
   next use. Retained across sign-out but not reusable by another account.
 - **Explicit downloads:** state `downloads/<account hash>/` holds selected metadata, ordered selections, completion records and audio files. Manifest limited to 16 MiB, 1,000
   selections and 10,000 tracks; each file is limited to 8 GiB. Persist until removed, including after sign-out.
-- **Artwork:** memory only. Bounded decoded and preview caches cleared on sign-out; exported files are written only to the path you choose.
+- **Cover cache:** cache directory `covers/` holds up to 256 MiB of resized covers, each with its `ETag` and a digest, under hashed server,
+  account, cover ID and size keys. No IDs, addresses, account names or URLs. Always on. Retained across sign-out but not reusable by another
+  account; **Clear audio cache** deletes it. Original covers stay in memory, and exported files are written only to the path you choose.
 - **Logs:** state `odea.log` holds startup diagnostics and errors without passwords or authentication responses and is replaced on each launch. Local
   development and QA artifacts are not part of distributed builds.
 
@@ -60,7 +62,7 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
 
 - Sign-out disables automatic sign-in, deletes the saved login (or leaves the revocation marker if deletion fails and reports that failure),
   stops playback and clears the active account, library and artwork from memory.
-- Queue restoration is deleted on sign-out. [Sync and scrobbling](sync-and-scrobbling.md) journal work, [autoplay](queue-autoplay.md) exclusions, [stream-cache](stream-cache.md) bytes and [downloads](explicit-downloads.md) persist with account-scoping so another
+- Queue restoration is deleted on sign-out. [Sync and scrobbling](sync-and-scrobbling.md) journal work, [autoplay](queue-autoplay.md) exclusions, [stream-cache](stream-cache.md) bytes, [saved covers](artwork-and-images.md#disk-cache) and [downloads](explicit-downloads.md) persist with account-scoping so another
   account cannot reuse them.
 - Recent collections and Home history stay on this computer across restarts and reset when a different server or account signs in
   successfully. Home also merges the recently played albums your server reports for this account. Saved search terms stay separate per server and account, up to 10, until removed on the search page. Playback updates Home
@@ -71,7 +73,7 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
   Cancel, closing the Lyrics panel or signing out discards the draft. Lyrics stay in memory until song change or sign-out, and Odea never
   uploads or publishes them.
 - Explicit offline mode sends no requests. Offline playback uses only ready downloads, never partial downloads or stream-cache data, and
-  artwork and lyrics are not downloaded. Reconnecting restores the saved sign-in flow.
+  artwork and lyrics are not downloaded; only covers already saved are shown. Reconnecting restores the saved sign-in flow.
 - The [command line](command-line.md) reaches a running app only from this computer: a loopback socket on macOS and Windows or the session D-Bus on Linux. Local
   programs can read title, artist, album, position, volume, modes and starred state and send the same controls. On macOS and Windows this
   includes other local accounts. Replies contain no IDs, URLs, credentials or tokens. On Linux the MPRIS media interface also publishes the

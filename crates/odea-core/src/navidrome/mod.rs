@@ -7,6 +7,7 @@ pub mod autoplay;
 pub mod backend;
 pub mod browse;
 pub mod cache;
+mod covers;
 pub mod downloads;
 pub mod lyrics;
 pub mod player;
