@@ -6,7 +6,7 @@ nav_order: 29
 ---
 
 **Download** in a song, album or playlist menu saves the original audio file through OpenSubsonic `download`. Downloads persist until removed and
-are separate from the optional [stream cache](stream-cache.md).
+are separate from the [stream cache](stream-cache.md).
 
 ## Starting downloads
 

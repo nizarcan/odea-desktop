@@ -15,7 +15,7 @@ Odea connects directly to your Navidrome server through the OpenSubsonic API.
 | Playlist edits, favorites, ratings and listening statistics | [Library actions](library-actions.md) |
 | Image sizes, artwork caches and saving original covers | [Artwork and images](artwork-and-images.md) |
 | Requesting streams, transcoding, continuous output and track details | [Playback and quality](playback-and-quality.md) |
-| Optional bounded disk cache for streamed audio | [Stream cache](stream-cache.md) |
+| Bounded disk cache for streamed audio | [Stream cache](stream-cache.md) |
 | Server lyrics, optional LRCLIB fallback and lyric images | [Lyrics and LRCLIB](lyrics-and-lrclib.md) |
 | Listening reports, offline journal and retry rules | [Sync and scrobbling](sync-and-scrobbling.md) |
 | Explicit audio downloads and offline playback | [Explicit downloads](explicit-downloads.md) |
@@ -35,6 +35,6 @@ for playback order and [Settings and files](settings-and-files.md) for profiles 
 - Writes are optimistic: a control shows its result immediately, and server confirmations catch up behind it without letting
   lagging reads undo intent.
 - Capability checks determine which optional server features to show or enable.
-- Streaming data stays in memory unless Audio cache or explicit downloads are enabled. Neither disk cache data nor partial
+- Streamed audio is kept in memory and in the Audio cache, which Settings can turn off. Neither disk cache data nor partial
   downloads is presented as reliable offline music.
 - [Privacy](privacy.md) lists every outbound destination, stored data class, retention rule and sign-out effect.

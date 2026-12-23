@@ -1,15 +1,15 @@
 ---
 title: Stream cache
 parent: How Odea connects
-description: Optional bounded disk cache for streamed audio blocks, integrity and eviction.
+description: Bounded disk cache for streamed audio blocks, integrity and eviction.
 nav_order: 26
 ---
 
-**Audio cache** is an opt-in, disposable local copy of streamed audio. It is not an offline library; use [explicit downloads](explicit-downloads.md) for dependable offline playback.
+**Audio cache** is a disposable local copy of streamed audio. It is not an offline library; use [explicit downloads](explicit-downloads.md) for dependable offline playback.
 
 ## Configuration and keys
 
-- Off by default with a 1 GiB budget, adjustable in Settings from 128 MiB to 8 GiB.
+- On by default with a 1 GiB budget, adjustable in Settings from 128 MiB to 8 GiB. A profile that saved it as off stays off.
 - `navidrome::cache` stores 256 KiB blocks under `streams/` in the cache directory with an atomic versioned index.
 - Keys hash the account/server scope, song ID, source format, size or duration, selected quality and converted source offset. They
   contain no credentials, authenticated URLs or transcoding tokens.

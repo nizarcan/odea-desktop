@@ -25,7 +25,7 @@ Flatpak uses its sandbox directories. Start with `odea.log` for window startup e
 | State | `odea.log`, `panic.log` | Current run and crash diagnostics |
 | State | `navidrome-session.json` | [Queue, track position and modes](queue.md), scoped to the server and account |
 | State | `downloads/`, `sync/` | [Saved music and pending changes](../_guide/offline.md) |
-| Cache | `streams/` | Optional streamed audio cache |
+| Cache | `streams/` | Streamed audio cache, on by default |
 
 Settings are written atomically in the background. `settings.json` takes precedence
 over older volume, EQ and theme preferences in `navidrome.json`. The native shell

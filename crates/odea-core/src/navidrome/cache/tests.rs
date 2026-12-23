@@ -157,7 +157,6 @@ fn account_format_quality_and_source_offsets_have_distinct_secret_free_keys() {
         key("A", &song, Quality::Original, true, 0.),
         key("A", &song, Quality::Original, true, 30.)
     );
-    assert!(!Config::default().enabled);
 }
 #[test]
 fn holes_remain_partial_and_restart_only_restores_verified_ranges() {
@@ -211,7 +210,14 @@ fn clear_and_disabling_retire_active_files_without_breaking_reads_or_reusing_old
     fresh.store(0, b"new", Some(3));
     drop(active);
     assert_eq!(f.cache.0.lock().unwrap().bytes, 3);
-    f.cache.configure(f.root.clone(), Config::default(), false);
+    f.cache.configure(
+        f.root.clone(),
+        Config {
+            enabled: false,
+            ..Default::default()
+        },
+        false,
+    );
     assert!(f.cache.open("a".repeat(64), false).is_none());
     assert_eq!(fresh.read(0, 3).unwrap(), b"new");
     drop(fresh);
@@ -442,7 +448,14 @@ fn expiration_and_clear_preserve_unmanaged_files_and_explicit_downloads() {
         false,
     );
     assert_eq!(restarted.0.lock().unwrap().bytes, 0);
-    restarted.configure(f.root.clone(), Config::default(), true);
+    restarted.configure(
+        f.root.clone(),
+        Config {
+            enabled: false,
+            ..Default::default()
+        },
+        true,
+    );
     assert_eq!(
         std::fs::read(f.root.join("downloads/explicit.audio")).unwrap(),
         b"keep"
@@ -469,13 +482,31 @@ fn disk_full_during_atomic_publication_keeps_the_previous_block() {
 }
 
 #[test]
-fn default_preferences_keep_streaming_memory_only_and_survive_old_settings() {
-    let preferences: crate::app::navidrome::Preferences = serde_json::from_str("{}").unwrap();
-    assert!(!preferences.audio_cache.enabled);
-    assert_eq!(preferences.audio_cache.limit_mib, 1024);
-    let saved = serde_json::to_string(&preferences).unwrap();
-    let restored: crate::app::navidrome::Preferences = serde_json::from_str(&saved).unwrap();
-    assert_eq!(preferences.audio_cache, restored.audio_cache);
+fn the_cache_is_on_unless_a_profile_turned_it_off() {
+    use crate::app::navidrome::Preferences;
+    let read = |json: &str| {
+        serde_json::from_str::<Preferences>(json)
+            .unwrap()
+            .audio_cache
+    };
+    for (json, enabled, limit_mib) in [
+        ("{}", true, 1024),
+        (r#"{"audio_cache":{"limit_mib":512}}"#, true, 512),
+        (r#"{"audio_cache":{"enabled":false}}"#, false, 1024),
+        (
+            r#"{"audio_cache":{"enabled":false,"limit_mib":2048}}"#,
+            false,
+            2048,
+        ),
+    ] {
+        let config = read(json);
+        assert_eq!(config, Config { enabled, limit_mib }, "{json}");
+        let preferences = Preferences {
+            audio_cache: config,
+            ..Default::default()
+        };
+        assert_eq!(read(&serde_json::to_string(&preferences).unwrap()), config);
+    }
 }
 
 /// tear-pbt model: seeded sequences of cache operations against the real

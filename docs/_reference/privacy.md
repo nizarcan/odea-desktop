@@ -48,7 +48,7 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
   by another account.
 - **Stream buffers:** memory only. Up to 96 MiB of recently streamed audio, discarded on stop, sign-out and quit.
 - **Stream cache:** cache directory `streams/` holds disposable 256 KiB audio blocks and a SHA-256 digest index under hashed account, server, song, format,
-  quality and offset keys. Off by default; 1 GiB default limit, 128 MiB to 8 GiB. Entries older than seven days are discarded on startup or
+  quality and offset keys. On by default, unless your profile saved it as off; turning it off removes the stored audio. 1 GiB default limit, 128 MiB to 8 GiB. Entries older than seven days are discarded on startup or
   next use. Retained across sign-out but not reusable by another account.
 - **Explicit downloads:** state `downloads/<account hash>/` holds selected metadata, ordered selections, completion records and audio files. Manifest limited to 16 MiB, 1,000
   selections and 10,000 tracks; each file is limited to 8 GiB. Persist until removed, including after sign-out.
