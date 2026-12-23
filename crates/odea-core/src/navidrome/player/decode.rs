@@ -1,10 +1,12 @@
 //! Decode to bounded stereo PCM blocks. Output DSP belongs to the continuous source.
 
+use std::io::{Read, Seek, SeekFrom};
+
 use symphonia::core::{
     audio::{SampleBuffer, SignalSpec},
     codecs::DecoderOptions,
     errors::Error,
-    formats::{FormatOptions, SeekMode, SeekTo},
+    formats::{FormatOptions, FormatReader, SeekMode, SeekTo},
     io::{MediaSource, MediaSourceStream},
     meta::MetadataOptions,
     probe::Hint,
@@ -13,6 +15,9 @@ use symphonia::core::{
 
 use super::{PCM_BLOCK_SAMPLES, RATE};
 
+/// Frames after an estimated seek that may refer to audio before it.
+const UNSETTLED_PACKETS: usize = 8;
+
 #[cfg(test)]
 pub(super) fn decode_raw(
     source: Box<dyn MediaSource>,
@@ -20,7 +25,15 @@ pub(super) fn decode_raw(
     position: f64,
     consume: impl FnMut(Vec<f32>) -> bool,
 ) -> Result<(), String> {
-    decode_observed(source, suffix, position, None, |_| {}, consume)
+    decode_observed(
+        source,
+        suffix,
+        position,
+        SeekMode::Accurate,
+        None,
+        |_| {},
+        consume,
+    )
 }
 
 #[cfg(test)]
@@ -33,27 +46,72 @@ pub(super) fn decode_mp3(
         source,
         "mp3",
         position,
+        SeekMode::Accurate,
         Some(symphonia::core::codecs::CODEC_TYPE_MP3),
         |_| {},
         consume,
     )
 }
 
-pub(super) fn decode_observed(
-    source: Box<dyn MediaSource>,
+fn open(
+    stream: MediaSourceStream,
     suffix: &str,
-    position: f64,
-    expected: Option<symphonia::core::codecs::CodecType>,
-    mut observe: impl FnMut(super::super::audio::Decoded),
-    mut consume: impl FnMut(Vec<f32>) -> bool,
-) -> Result<(), String> {
+    gapless: bool,
+) -> Result<Box<dyn FormatReader>, String> {
     let mut hint = Hint::new();
     if !suffix.is_empty() {
         hint.with_extension(suffix);
     }
-    let stream = MediaSourceStream::new(source, Default::default());
-    let mut format = symphonia::default::get_probe().format(&hint, stream, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default())
-        .map_err(|_| "This audio format could not be opened. Supported originals include MP3, FLAC, WAV, AAC/ALAC, AIFF and Vorbis.".to_owned())?.format;
+    symphonia::default::get_probe()
+        .format(
+            &hint,
+            stream,
+            &FormatOptions {
+                enable_gapless: gapless,
+                ..Default::default()
+            },
+            &MetadataOptions::default(),
+        )
+        .map(|probed| probed.format)
+        .map_err(|_| "This audio format could not be opened. Supported originals include MP3, FLAC, WAV, AAC/ALAC, AIFF and Vorbis.".to_owned())
+}
+
+/// An estimated position in a variable-bitrate MP3 can be seconds off, and
+/// trimming to the declared length would then cut the end of the song.
+fn variable_bitrate(source: &mut dyn MediaSource) -> std::io::Result<bool> {
+    let mut tag = [0; 10];
+    source.read_exact(&mut tag)?;
+    let audio = if tag.starts_with(b"ID3") {
+        10 + tag[6..]
+            .iter()
+            .fold(0, |size, byte| size << 7 | u64::from(byte & 0x7f))
+    } else {
+        0
+    };
+    source.seek(SeekFrom::Start(audio))?;
+    let mut frame = Vec::with_capacity(256);
+    source.take(256).read_to_end(&mut frame)?;
+    Ok(frame.windows(4).any(|id| id == b"Xing" || id == b"VBRI"))
+}
+
+/// `Coarse` estimates the byte position instead of reading everything before it.
+pub(super) fn decode_observed(
+    mut source: Box<dyn MediaSource>,
+    suffix: &str,
+    position: f64,
+    mode: SeekMode,
+    expected: Option<symphonia::core::codecs::CodecType>,
+    mut observe: impl FnMut(super::super::audio::Decoded),
+    mut consume: impl FnMut(Vec<f32>) -> bool,
+) -> Result<(), String> {
+    let mut estimated = position > 0.0 && matches!(mode, SeekMode::Coarse);
+    let gapless = !estimated || !variable_bitrate(&mut *source).unwrap_or(false);
+    source.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let mut format = open(
+        MediaSourceStream::new(source, Default::default()),
+        suffix,
+        gapless,
+    )?;
     let track = format.default_track().ok_or("No audio track was found.")?;
     if expected.is_some_and(|codec| codec != track.codec_params.codec) {
         return Err("The server returned a different codec instead of MP3. Check its MP3 encoder or choose another quality.".into());
@@ -73,17 +131,22 @@ pub(super) fn decode_observed(
         if time_base.is_none() {
             return Err("This file does not provide timestamps needed for seeking.".into());
         }
-        format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time: Time::from(position),
-                    track_id: Some(track_id),
-                },
-            )
-            .map_err(|_| {
+        let target = || SeekTo::Time {
+            time: Time::from(position),
+            track_id: Some(track_id),
+        };
+        if estimated && format.seek(SeekMode::Coarse, target()).is_err() {
+            // A failed estimate leaves the reader between frames without a timestamp.
+            estimated = false;
+            let mut stream = format.into_inner();
+            stream.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+            format = open(stream, suffix, true)?;
+        }
+        if !estimated {
+            format.seek(SeekMode::Accurate, target()).map_err(|_| {
                 "The decoder could not seek in this file. Press Play to retry.".to_owned()
             })?;
+        }
         decoder.reset();
     }
     let mut resampler = None;
@@ -92,6 +155,7 @@ pub(super) fn decode_observed(
     let mut mono_scratch: Vec<f32> = Vec::new();
     let mut resampled_scratch: Vec<f32> = Vec::new();
     let mut pending = Vec::with_capacity(PCM_BLOCK_SAMPLES);
+    let mut unsettled = if estimated { UNSETTLED_PACKETS } else { 0 };
     loop {
         let packet = match format.next_packet() {
             Ok(packet) => packet,
@@ -104,9 +168,15 @@ pub(super) fn decode_observed(
         if packet.track_id() != track_id {
             continue;
         }
-        let decoded = decoder
-            .decode(&packet)
-            .map_err(|_| "The audio file contains unsupported or damaged data.".to_owned())?;
+        let decoded = match decoder.decode(&packet) {
+            Ok(decoded) => decoded,
+            Err(Error::DecodeError(_)) if unsettled > 0 => {
+                unsettled -= 1;
+                continue;
+            }
+            Err(_) => return Err("The audio file contains unsupported or damaged data.".into()),
+        };
+        unsettled = unsettled.saturating_sub(1);
         let spec = *decoded.spec();
         let channels = spec.channels.count();
         if channels == 0 || channels > 2 {

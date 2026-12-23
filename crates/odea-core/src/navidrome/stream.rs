@@ -85,6 +85,12 @@ impl HttpSource {
         self.failure.clone()
     }
 
+    /// Whether reading from the start up to this share of the file needs no request.
+    pub(crate) fn holds(&self, share: f64) -> bool {
+        self.shared
+            .holds(self, (self.length as f64 * share.clamp(0.0, 1.0)) as u64)
+    }
+
     fn fetch(&mut self) -> io::Result<()> {
         (self.start, self.bytes, self.length) = self.shared.read(self, self.position)?;
         Ok(())

@@ -560,6 +560,7 @@ fn local_navidrome_quality_decodes_seeks_and_reconnects() {
                 source,
                 &song.suffix,
                 plan.decode_position,
+                SeekMode::Accurate,
                 expected,
                 |facts| observation = Some(facts),
                 consume,
@@ -669,6 +670,7 @@ fn inspector_observes_96khz_before_stereo_44100_processing() {
         Box::new(std::io::Cursor::new(wav(96_000, 2))),
         "wav",
         0.0,
+        SeekMode::Accurate,
         None,
         |facts| observed.push(facts),
         |block| {
@@ -972,4 +974,146 @@ fn stopping_the_player_discards_buffered_songs() {
     player.send(Command::Stop);
     drop(open());
     assert_eq!(ranges.lock().unwrap().len(), 2);
+}
+
+/// Silent MPEG-1 Layer III frames at 44.1 kHz stereo, 1152 samples each.
+fn mp3_frames(kbps: usize, count: usize) -> Vec<u8> {
+    let index = [
+        32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+    ]
+    .iter()
+    .position(|rate| *rate == kbps)
+    .unwrap() as u8
+        + 1;
+    let mut frame = vec![0; 144_000 * kbps / 44_100];
+    frame[..4].copy_from_slice(&[0xff, 0xfb, index << 4, 0]);
+    frame.repeat(count)
+}
+
+fn mp3_seconds(frames: usize) -> f64 {
+    frames as f64 * 1152.0 / f64::from(RATE)
+}
+
+fn mp3_song(audio: &[u8], frames: usize) -> Song {
+    Song {
+        id: "mp3".into(),
+        suffix: "mp3".into(),
+        size: Some(audio.len() as u64),
+        duration: mp3_seconds(frames),
+        ..Default::default()
+    }
+}
+
+fn pcm_seconds(samples: usize) -> f64 {
+    samples as f64 / (2.0 * f64::from(RATE))
+}
+
+#[test]
+fn a_far_mp3_seek_skips_the_audio_before_it() {
+    let frames = 12_000;
+    let audio = mp3_frames(320, frames);
+    let (server, ranges) = crate::navidrome::test_server::Server::ranges(audio.clone());
+    let decoding = Decoding::new(&server.url, mp3_song(&audio, frames));
+    let position = 180.0;
+    let target = (audio.len() as f64 * position / decoding.song.duration) as u64;
+    let pcm = decoding.play(position, false, usize::MAX).unwrap();
+    let left = decoding.song.duration - position;
+    assert!((pcm_seconds(pcm.len()) - left).abs() < 0.1);
+    let requests = ranges.lock().unwrap().clone();
+    let mebibyte = 1024 * 1024;
+    assert!(target > 6 * mebibyte);
+    for (start, end) in &requests {
+        assert!(
+            *end <= 6 * mebibyte && *start <= mebibyte || *start >= target - mebibyte,
+            "{requests:?}"
+        );
+    }
+    assert!(
+        requests
+            .iter()
+            .any(|(start, _)| *start >= target - mebibyte),
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn a_buffered_mp3_seeks_accurately_without_a_request() {
+    let frames = 4_000;
+    let audio = mp3_frames(320, frames);
+    let (server, ranges) = crate::navidrome::test_server::Server::ranges(audio.clone());
+    let decoding = Decoding::new(&server.url, mp3_song(&audio, frames));
+    decoding.play(0.0, false, usize::MAX).unwrap();
+    let requests = ranges.lock().unwrap().len();
+    for position in [90.0, 12.5] {
+        let pcm = decoding.play(position, false, usize::MAX).unwrap();
+        let left = decoding.song.duration - position;
+        assert!((pcm_seconds(pcm.len()) - left).abs() < 0.001);
+    }
+    assert_eq!(ranges.lock().unwrap().len(), requests);
+}
+
+#[test]
+fn an_estimated_seek_never_cuts_the_end_of_a_variable_bitrate_song() {
+    let mut tag = mp3_frames(320, 1);
+    tag[36..40].copy_from_slice(b"Xing");
+    tag[43] = 1;
+    tag[44..48].copy_from_slice(&2000u32.to_be_bytes());
+    let mut audio = tag;
+    audio.extend(mp3_frames(320, 1000));
+    audio.extend(mp3_frames(64, 1000));
+    let mut samples = 0;
+    decode::decode_observed(
+        Box::new(std::io::Cursor::new(audio)),
+        "mp3",
+        mp3_seconds(1000),
+        SeekMode::Coarse,
+        None,
+        |_| {},
+        |block| {
+            samples += block.len();
+            true
+        },
+    )
+    .unwrap();
+    // Half of the bytes hold only 600 of the 2000 frames.
+    let expected = mp3_seconds(1400);
+    assert!((pcm_seconds(samples) - expected).abs() < 0.2);
+}
+
+#[test]
+fn an_mp3_seek_falls_back_to_reading_when_it_cannot_be_estimated() {
+    struct Unsized(std::io::Cursor<Vec<u8>>);
+    impl std::io::Read for Unsized {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(buffer)
+        }
+    }
+    impl std::io::Seek for Unsized {
+        fn seek(&mut self, from: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.0.seek(from)
+        }
+    }
+    impl MediaSource for Unsized {
+        fn is_seekable(&self) -> bool {
+            true
+        }
+        fn byte_len(&self) -> Option<u64> {
+            None
+        }
+    }
+    let mut samples = 0;
+    decode::decode_observed(
+        Box::new(Unsized(std::io::Cursor::new(mp3_frames(128, 1000)))),
+        "mp3",
+        10.0,
+        SeekMode::Coarse,
+        None,
+        |_| {},
+        |block| {
+            samples += block.len();
+            true
+        },
+    )
+    .unwrap();
+    assert!((pcm_seconds(samples) - (mp3_seconds(1000) - 10.0)).abs() < 0.001);
 }

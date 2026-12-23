@@ -601,6 +601,32 @@ impl Shared {
         }
     }
 
+    /// Whether memory and the disk cache together hold every byte before `end`.
+    pub(super) fn holds(&self, source: &HttpSource, end: u64) -> bool {
+        let mut position = 0;
+        loop {
+            let cache = {
+                let mut state = self.lock();
+                let Some(entry) = state.entry(&source.key, source.entry) else {
+                    return false;
+                };
+                position = entry.buffered_to(position);
+                entry
+                    .readers
+                    .iter()
+                    .find(|reader| reader.id == source.reader)
+                    .and_then(|reader| reader.request.cache.clone())
+            };
+            if position >= end {
+                return true;
+            }
+            match cache.and_then(|cache| cache.block_end(position)) {
+                Some(next) => position = next,
+                None => return false,
+            }
+        }
+    }
+
     pub(super) fn wake(&self, key: &str, id: u64) {
         if let Some(entry) = self.lock().entry(key, id) {
             entry.wake.notify_one();

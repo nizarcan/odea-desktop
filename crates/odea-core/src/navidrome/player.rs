@@ -13,6 +13,7 @@ use std::sync::{
     mpsc,
 };
 use std::time::{Duration, Instant};
+use symphonia::core::formats::SeekMode;
 mod decode;
 mod pipeline;
 use pipeline::{Boundary, ContinuousSource, Input, Preparation, Track};
@@ -31,6 +32,7 @@ pub(crate) fn inspect_download(
         Box::new(file),
         suffix,
         0.0,
+        SeekMode::Accurate,
         None,
         |decoded| info = Some(decoded),
         |_| {
@@ -307,6 +309,12 @@ fn decode_job(
     };
     let mut cache_lease = None;
     let mut buffered = None;
+    let suffix = if job.track.quality == Quality::Original {
+        &*job.track.song.suffix
+    } else {
+        "mp3"
+    };
+    let mut seek = SeekMode::Accurate;
     let source: Box<dyn symphonia::core::io::MediaSource> = if let Some(path) = local {
         Box::new(std::fs::File::open(path).map_err(
             |_| "The downloaded file is unavailable. Download it again or remove its local copy.",
@@ -338,6 +346,12 @@ fn decode_job(
             )
             .map_err(|e| e.to_string())?;
             buffered = Some((key, source.failure()));
+            // An accurate MP3 seek reads every frame before the target.
+            if suffix.eq_ignore_ascii_case("mp3")
+                && !source.holds(plan.decode_position / job.track.song.duration)
+            {
+                seek = SeekMode::Coarse;
+            }
             Box::new(source)
         } else {
             Box::new(
@@ -378,12 +392,9 @@ fn decode_job(
     };
     decode::decode_observed(
         source,
-        if expected.is_some() {
-            "mp3"
-        } else {
-            &job.track.song.suffix
-        },
+        suffix,
         plan.decode_position,
+        seek,
         expected,
         observe,
         consume,
