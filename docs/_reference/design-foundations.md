@@ -29,6 +29,21 @@ Use the same colors, controls and feedback patterns across Odea views.
 - Text actions use the existing rounded button; a collection's main playback control uses the circular play button.
 - Actions need accessible names, roles, focus and keyboard behavior. Hover-only controls still need a keyboard or accessibility path.
 
+## Page and section headings
+
+| Element | Rule | `Paint` helper |
+| --- | --- | --- |
+| Page heading | 28-pixel title, optional 14-pixel muted subtitle 8 pixels below, actions at the right edge | `page_header` |
+| Refresh | One per page: the icon, always the last action in the page heading. It reloads the whole page | `refresh_button` |
+| Section heading | 20-pixel title on every page, settings and search included | `section_header`, `section_title` |
+| Section action | Quiet text at the right edge: **See all** opens a page, **See more** and **Show less** expand in place | `section_action`, `expand_action` |
+| Failed page or list | The reason with a Retry pill beside it | `library::retry` |
+
+- Page headings start at the same height on every page. Discover pages add only the pills above.
+- Do not put a refresh control in a section heading or give one a text label.
+- Dropdown arrows follow their label.
+- Album, playlist and artist pages keep their artwork headers. Banners, dialogs and settings rows keep ordinary buttons.
+
 ## Artwork
 
 - Resolution follows use: 128-pixel thumbnails for small rows when sufficient at current display scale; 300-pixel grid sleeves; 600-pixel collection-header and expanded-player images.
@@ -41,6 +56,7 @@ Use the same colors, controls and feedback patterns across Odea views.
 - Use the shared artwork card grid for album and playlist browsers; the collection track table for songs; compact rows for search results and destination pickers.
 - Large collections use Rune virtual rows. Do not build or clone every row on every frame.
 - Loading, empty, missing and failed content are distinct states. Reuse spinner, empty-state and inline retry patterns.
+- A refresh never moves content already on screen. Turn the refresh icon in place; show the inline Loading row only when there is nothing to show yet, or at the end of a growing list.
 - Preserve usable content on a failed refresh. A user action appears immediately; a lagging server response must not undo it.
 - Keep requests, image decoding and persistence off the UI thread. Idle views should not schedule unnecessary work.
 

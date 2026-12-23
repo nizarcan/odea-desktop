@@ -24,7 +24,7 @@ fn section(v: &Paint<'_>, title: &str, rows: Vec<El>) -> El {
     col()
         .w_full()
         .gap(8.)
-        .child(label(title, 18., 700., v.p.text))
+        .child(v.section_title(title))
         .child(panel(v).children(rows))
 }
 
@@ -236,7 +236,7 @@ pub(super) fn settings(v: &Paint<'_>) -> El {
         .w_full()
         .max_w(802.)
         .gap(14.)
-        .child(label(v.tr(mark("Settings")), 28., 700., v.p.text))
+        .child(v.page_header(&v.tr(mark("Settings")), None, Vec::new()))
         .child(filter);
     let mut visible = false;
     let account = v.tr(mark("Account"));

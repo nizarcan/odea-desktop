@@ -18,9 +18,14 @@ pub(super) fn panel(v: &Paint<'_>, wide: bool) -> El {
         .pb(16.)
         .fill(color(if wide { v.p.panel } else { v.p.window }));
     let mut header = row().w_full().items_center().gap(8.).child(
-        label(v.tr(mark("Lyrics")), 28., 700., v.p.text)
-            .key("lyrics-heading")
-            .grow(1.),
+        label(
+            v.tr(mark("Lyrics")),
+            if wide { 22. } else { 28. },
+            700.,
+            v.p.text,
+        )
+        .key("lyrics-heading")
+        .grow(1.),
     );
     if v.s.lyrics_share.draft.is_none()
         && !v.s.lyrics_view.following.get()

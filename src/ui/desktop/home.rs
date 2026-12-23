@@ -26,13 +26,10 @@ pub(super) fn page(v: &Paint<'_>) -> El {
         }
         return page.child(downloads::shelf(v, columns));
     }
-    let download_rows = if !app.downloads.order.is_empty()
-        || app.downloads.loading
-        || app.downloads.error.is_some()
-    {
-        2
-    } else {
+    let download_rows = if app.downloads.order.is_empty() && app.downloads.error.is_none() {
         0
+    } else {
+        2
     };
     let playlists = app
         .presentation
@@ -110,26 +107,23 @@ pub(super) fn page(v: &Paint<'_>) -> El {
                     return band;
                 }
                 if i == 2 + playlist_rows {
-                    let mut head = section_heading(
-                        &v,
-                        if fallback {
-                            mark("From your library")
-                        } else {
-                            mark("Recently played artists")
-                        },
-                    );
+                    let title = v.tr(if fallback {
+                        mark("From your library")
+                    } else {
+                        mark("Recently played artists")
+                    });
                     if fallback {
-                        head = head.child(
-                            v.button(&v.tr(mark("See all")), false, |s, tx| {
+                        let head = v.section_header(
+                            &title,
+                            Some(v.section_action(mark("See all"), |s, tx| {
                                 s.dispatch(Action::Open(Page::Albums), tx)
-                            })
-                            .fill(Color::TRANSPARENT),
+                            })),
                         );
                         let mut block = col().w_full().child(head);
                         if let Some(error) = &app.error {
                             block =
                                 block.child(library::retry(&v, error, Action::Reload(Page::Home)));
-                        } else if app.list_loading {
+                        } else if app.albums.is_empty() && app.list_loading {
                             block = block.child(v.loading());
                         } else if app.albums.is_empty() {
                             block = block.child(
@@ -145,9 +139,10 @@ pub(super) fn page(v: &Paint<'_>) -> El {
                         }
                         return block;
                     }
-                    if history.artists.len() > columns {
-                        head = head.child(expand(&v, 1));
-                    }
+                    let head = v.section_header(
+                        &title,
+                        (history.artists.len() > columns).then(|| expand(&v, 1)),
+                    );
                     let mut block = col().w_full().child(head);
                     if history.artists.is_empty() {
                         block = block.child(
@@ -202,45 +197,23 @@ pub(super) fn page(v: &Paint<'_>) -> El {
         .virtual_rows_append_only()
 }
 
-fn section_heading(v: &Paint<'_>, title: &'static str) -> El {
-    row()
-        .w_full()
-        .min_h(44.)
-        .items_center()
-        .gap(12.)
-        .child(label(v.tr(title), 20., 700., v.p.text).wrap().grow(1.))
-}
-
 fn expand(v: &Paint<'_>, section: usize) -> El {
-    v.button(
-        &v.tr(if v.s.home_expanded[section] {
-            mark("Less")
-        } else {
-            mark("More")
-        }),
-        false,
-        move |s, _| s.home_expanded[section] = !s.home_expanded[section],
-    )
+    v.expand_action(v.s.home_expanded[section], move |s, _| {
+        s.home_expanded[section] = !s.home_expanded[section]
+    })
     .key(format!("home-expand-{section}"))
-    .fill(Color::TRANSPARENT)
 }
 
 fn playlist_heading(v: &Paint<'_>, count: usize, columns: usize) -> El {
     let state = &v.s.app.presentation.navidrome_playlists;
-    let mut head = section_heading(v, mark("Your playlists"));
-    if count > columns {
-        head = head.child(expand(v, 0));
-    }
-    head = head.child(
-        v.icon_button(&v.tr(mark("Refresh")), Icon::Refresh, 16., |s, tx| {
-            s.dispatch(Action::Reload(Page::Playlists), tx)
-        })
-        .key("home-refresh-playlists"),
+    let head = v.section_header(
+        &v.tr(mark("Your playlists")),
+        (count > columns).then(|| expand(v, 0)),
     );
     let mut block = col().w_full().child(head);
     if let Some(error) = &state.error {
         block = block.child(library::retry(v, error, Action::Reload(Page::Playlists)));
-    } else if state.refreshing || matches!(state.list, Loadable::Loading | Loadable::NotLoaded) {
+    } else if matches!(state.list, Loadable::Loading | Loadable::NotLoaded) {
         block = block.child(v.loading());
     } else if count == 0 {
         block = block.child(
@@ -259,33 +232,17 @@ fn playlist_heading(v: &Paint<'_>, count: usize, columns: usize) -> El {
 
 fn intro(v: &Paint<'_>) -> El {
     let entries = &v.s.app.preferences.home_history.collections;
+    let (title, subtitle) = if entries.is_empty() {
+        (
+            mark("Welcome to your library"),
+            mark("Start with an album or one of your playlists."),
+        )
+    } else {
+        (mark("Welcome back"), mark("Your music, close at hand."))
+    };
     let mut block = col().w_full().pb(24.).child(
-        label(
-            v.tr(if entries.is_empty() {
-                mark("Welcome to your library")
-            } else {
-                mark("Welcome back")
-            }),
-            28.,
-            700.,
-            v.p.text,
-        )
-        .wrap(),
-    );
-    block = block.child(
-        label(
-            v.tr(if entries.is_empty() {
-                mark("Start with an album or one of your playlists.")
-            } else {
-                mark("Your music, close at hand.")
-            }),
-            14.,
-            400.,
-            v.p.secondary,
-        )
-        .wrap()
-        .mt(7.)
-        .mb(24.),
+        v.page_header(&v.tr(title), Some(v.tr(subtitle)), vec![v.refresh_button()])
+            .mb(20.),
     );
     let error = v.s.app.home.error.as_deref();
     let failed = error.map(|error| library::retry(v, error, Action::Reload(Page::Home)));
@@ -301,7 +258,7 @@ fn intro(v: &Paint<'_>) -> El {
         );
     }
     block = block
-        .child(section_heading(v, mark("Recently played")))
+        .child(v.section_header(&v.tr(mark("Recently played")), None))
         .children(failed);
     let columns = if v.content_width() >= 720. { 3 } else { 2 };
     let tile_width = (v.content_width() - (columns - 1) as f32 * 10.) / columns as f32;

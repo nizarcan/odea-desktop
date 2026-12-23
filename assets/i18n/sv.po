@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Odea\n"
 "Report-Msgid-Bugs-To: https://github.com/nizarcan/odea-desktop/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-24 00:03+0300\n"
+"POT-Creation-Date: 2026-12-23 23:54+0300\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Odea contributors\n"
 "Language-Team: Swedish\n"
@@ -67,7 +67,7 @@ msgid "{name}, folder, expanded"
 msgstr "{name}, mapp, expanderad"
 
 #: crates/odea-core/src/i18n.rs:319 crates/odea-core/src/i18n.rs:322
-#: src/ui/desktop/library.rs:564 src/ui/desktop/library.rs:791
+#: src/ui/desktop/library.rs:563 src/ui/desktop/library.rs:790
 msgid "Home"
 msgstr "Hem"
 
@@ -151,80 +151,69 @@ msgid_plural "{count} songs, {duration}"
 msgstr[0] "{count} låt, {duration}"
 msgstr[1] "{count} låtar, {duration}"
 
-#: src/ui/desktop/artist.rs:44 src/ui/desktop/artist.rs:452
-msgid "Show less"
-msgstr "Visa mindre"
-
-#: src/ui/desktop/artist.rs:46 src/ui/desktop/artist.rs:454
-msgid "See more"
-msgstr "Visa mer"
-
-#: src/ui/desktop/artist.rs:67 src/ui/desktop/library.rs:1314
-#: src/ui/desktop/library.rs:1896 src/ui/desktop/library.rs:2234
-#: src/ui/desktop/library.rs:2362 src/ui/desktop/library.rs:2391
-#: src/ui/desktop/playlists.rs:166 src/ui/desktop/playlists.rs:273
-#: src/ui/desktop/preferences.rs:342 src/ui/desktop/preferences.rs:414
-#: src/ui/desktop/ratings.rs:106 src/ui/desktop/scrobble.rs:36
-#: src/ui/desktop/artwork.rs:42 src/ui/desktop/downloads.rs:49
-#: src/ui/desktop/downloads.rs:100 src/ui/desktop/sync.rs:128
-msgid "Retry"
-msgstr "Försök igen"
-
-#: src/ui/desktop/artist.rs:84 src/ui/desktop/autoplay.rs:43
-#: src/ui/desktop/library.rs:1353 src/ui/desktop/library_shelf.rs:346
+#: src/ui/desktop/artist.rs:69 src/ui/desktop/autoplay.rs:43
+#: src/ui/desktop/library.rs:1339 src/ui/desktop/library_shelf.rs:346
 msgid "Album"
 msgstr "Album"
 
-#: src/ui/desktop/artist.rs:85
+#: src/ui/desktop/artist.rs:70
 msgid "Single"
 msgstr "Singel"
 
-#: src/ui/desktop/artist.rs:86
+#: src/ui/desktop/artist.rs:71
 msgid "EP"
 msgstr "EP"
 
-#: src/ui/desktop/artist.rs:280 src/ui/desktop/autoplay.rs:44
-#: src/ui/desktop/library.rs:2444 src/ui/desktop/home.rs:181
-#: src/ui/desktop/browse.rs:110
+#: src/ui/desktop/artist.rs:265 src/ui/desktop/autoplay.rs:44
+#: src/ui/desktop/library.rs:2411 src/ui/desktop/home.rs:176
+#: src/ui/desktop/browse.rs:102
 msgid "Artist"
 msgstr "Artist"
 
-#: src/ui/desktop/artist.rs:385
+#: src/ui/desktop/artist.rs:370
 msgid "Discography"
 msgstr "Diskografi"
 
-#: src/ui/desktop/artist.rs:396 src/ui/desktop/library.rs:763
-#: src/ui/desktop/library.rs:2141 src/ui/desktop/library.rs:2156
-#: src/ui/desktop/library.rs:2260 src/ui/keys.rs:43 src/ui/desktop/browse.rs:35
-#: src/ui/desktop/albums.rs:40 src/ui/desktop/library_shelf.rs:99
+#: src/ui/desktop/artist.rs:381 src/ui/desktop/library.rs:762
+#: src/ui/desktop/library.rs:2119 src/ui/desktop/library.rs:2134
+#: src/ui/desktop/library.rs:2242 src/ui/keys.rs:43 src/ui/desktop/browse.rs:27
+#: src/ui/desktop/albums.rs:62 src/ui/desktop/library_shelf.rs:99
 msgid "Albums"
 msgstr "Album"
 
-#: src/ui/desktop/artist.rs:397
+#: src/ui/desktop/artist.rs:382
 msgid "Singles & EPs"
 msgstr "Singlar och EP"
 
-#: src/ui/desktop/artist.rs:427 src/ui/desktop/preferences.rs:710
+#: src/ui/desktop/artist.rs:416 src/ui/desktop/preferences.rs:710
 msgid "About"
 msgstr "Om"
 
-#: src/ui/desktop/artist.rs:468
+#: src/ui/desktop/artist.rs:437 src/ui/desktop/mod.rs:182
+msgid "Show less"
+msgstr "Visa mindre"
+
+#: src/ui/desktop/artist.rs:439 src/ui/desktop/mod.rs:184
+msgid "See more"
+msgstr "Visa mer"
+
+#: src/ui/desktop/artist.rs:453
 msgid "No biography available."
 msgstr "Ingen biografi tillgänglig."
 
-#: src/ui/desktop/artist.rs:479
+#: src/ui/desktop/artist.rs:464
 msgid "Similar artists"
 msgstr "Liknande artister"
 
-#: src/ui/desktop/artist.rs:491
+#: src/ui/desktop/artist.rs:476
 msgid "No similar artists in your library."
 msgstr "Inga liknande artister i ditt bibliotek."
 
-#: src/ui/desktop/artist.rs:541
+#: src/ui/desktop/artist.rs:526
 msgid "Appears on"
 msgstr "Medverkar på"
 
-#: src/ui/desktop/artist.rs:551
+#: src/ui/desktop/artist.rs:536
 msgid "No featured releases in your library."
 msgstr "Inga gästframträdanden i ditt bibliotek."
 
@@ -277,294 +266,297 @@ msgstr "Föregående"
 msgid "Next"
 msgstr "Nästa"
 
-#: src/ui/desktop/library.rs:240 src/ui/desktop/library.rs:322
-#: src/ui/desktop/library.rs:1443
+#: src/ui/desktop/library.rs:239 src/ui/desktop/library.rs:321
+#: src/ui/desktop/library.rs:1429
 msgid "Remove from Favorites"
 msgstr "Ta bort från favoriter"
 
-#: src/ui/desktop/library.rs:242 src/ui/desktop/library.rs:324
-#: src/ui/desktop/library.rs:1445
+#: src/ui/desktop/library.rs:241 src/ui/desktop/library.rs:323
+#: src/ui/desktop/library.rs:1431
 msgid "Add to Favorites"
 msgstr "Lägg till i favoriter"
 
-#: src/ui/desktop/library.rs:255 src/ui/desktop/library.rs:355
+#: src/ui/desktop/library.rs:254 src/ui/desktop/library.rs:354
 #: src/ui/desktop/queue.rs:413
 msgid "Go to artist"
 msgstr "Gå till artisten"
 
-#: src/ui/desktop/library.rs:265 src/ui/desktop/library.rs:273
-#: src/ui/desktop/library.rs:371 src/ui/desktop/playlists.rs:22
+#: src/ui/desktop/library.rs:264 src/ui/desktop/library.rs:272
+#: src/ui/desktop/library.rs:370 src/ui/desktop/playlists.rs:22
 msgid "Add to playlists"
 msgstr "Lägg till i spellistor"
 
-#: src/ui/desktop/library.rs:278 src/ui/desktop/downloads.rs:358
+#: src/ui/desktop/library.rs:277 src/ui/desktop/downloads.rs:341
 msgid "Download"
 msgstr "Ladda ned"
 
-#: src/ui/desktop/library.rs:286 src/ui/desktop/playlists.rs:218
+#: src/ui/desktop/library.rs:285 src/ui/desktop/playlists.rs:218
 #: src/ui/desktop/playlists.rs:223
 msgid "Delete playlist"
 msgstr "Radera spellista"
 
-#: src/ui/desktop/library.rs:340 src/ui/desktop/queue.rs:398
+#: src/ui/desktop/library.rs:339 src/ui/desktop/queue.rs:398
 msgid "Go to album"
 msgstr "Gå till albumet"
 
-#: src/ui/desktop/library.rs:380
+#: src/ui/desktop/library.rs:379
 msgid "Remove from playlist"
 msgstr "Ta bort från spellista"
 
-#: src/ui/desktop/library.rs:387 src/ui/desktop/library.rs:1055
-#: src/ui/desktop/library.rs:1283 src/ui/desktop/library.rs:1683
+#: src/ui/desktop/library.rs:386 src/ui/desktop/library.rs:1052
+#: src/ui/desktop/library.rs:1273 src/ui/desktop/library.rs:1669
 #: src/ui/desktop/queue.rs:274 src/ui/desktop/queue.rs:365
 #: src/ui/desktop/transport.rs:388
 msgid "Play"
 msgstr "Spela"
 
-#: src/ui/desktop/library.rs:405 src/ui/desktop/library.rs:490
+#: src/ui/desktop/library.rs:404 src/ui/desktop/library.rs:489
 msgid "Play next"
 msgstr "Spela härnäst"
 
-#: src/ui/desktop/library.rs:407 src/ui/desktop/library.rs:492
+#: src/ui/desktop/library.rs:406 src/ui/desktop/library.rs:491
 msgid "Add to queue"
 msgstr "Lägg till i kön"
 
-#: src/ui/desktop/library.rs:426 src/ui/desktop/queue.rs:375
+#: src/ui/desktop/library.rs:425 src/ui/desktop/queue.rs:375
 #: src/ui/desktop/inspector.rs:175
 msgid "Track details"
 msgstr "Låtdetaljer"
 
-#: src/ui/desktop/library.rs:587
+#: src/ui/desktop/library.rs:586
 msgid "Back"
 msgstr "Bakåt"
 
-#: src/ui/desktop/library.rs:593
+#: src/ui/desktop/library.rs:592
 msgid "Forward"
 msgstr "Framåt"
 
-#: src/ui/desktop/library.rs:598 src/ui/desktop/library.rs:2078
+#: src/ui/desktop/library.rs:597 src/ui/desktop/library.rs:2063
 msgid "What do you want to play?"
 msgstr "Vad vill du spela?"
 
-#: src/ui/desktop/library.rs:639 src/ui/desktop/library.rs:686
+#: src/ui/desktop/library.rs:638 src/ui/desktop/library.rs:685
 #: src/ui/desktop/preferences.rs:239 src/ui/keys.rs:55
 #: src/ui/desktop/sync.rs:23
 msgid "Settings"
 msgstr "Inställningar"
 
-#: src/ui/desktop/library.rs:651 src/ui/desktop/preferences.rs:242
+#: src/ui/desktop/library.rs:650 src/ui/desktop/preferences.rs:242
 msgid "Account"
 msgstr "Konto"
 
-#: src/ui/desktop/library.rs:692 src/ui/desktop/preferences.rs:711
+#: src/ui/desktop/library.rs:691 src/ui/desktop/preferences.rs:711
 #: src/ui/desktop/preferences.rs:939 src/ui/desktop/preferences.rs:940
 msgid "Keyboard shortcuts"
 msgstr "Kortkommandon"
 
-#: src/ui/desktop/library.rs:700 src/ui/desktop/preferences.rs:243
+#: src/ui/desktop/library.rs:699 src/ui/desktop/preferences.rs:243
 msgid "Sign out"
 msgstr "Logga ut"
 
-#: src/ui/desktop/library.rs:707 src/ui/desktop/library.rs:874
-#: src/ui/desktop/library.rs:1546
+#: src/ui/desktop/library.rs:706 src/ui/desktop/library.rs:873
+#: src/ui/desktop/library.rs:1532
 msgid "Library order"
 msgstr "Biblioteksordning"
 
-#: src/ui/desktop/library.rs:710 src/ui/desktop/home.rs:304
+#: src/ui/desktop/library.rs:709 src/ui/desktop/home.rs:261
 msgid "Recently played"
 msgstr "Nyligen spelade"
 
-#: src/ui/desktop/library.rs:712 src/ui/desktop/albums.rs:18
+#: src/ui/desktop/library.rs:711 src/ui/desktop/albums.rs:18
 msgid "Name"
 msgstr "Namn"
 
-#: src/ui/desktop/library.rs:715 src/ui/desktop/albums.rs:17
+#: src/ui/desktop/library.rs:714 src/ui/desktop/albums.rs:17
 msgid "Recently added"
 msgstr "Nyligen tillagda"
 
-#: src/ui/desktop/library.rs:734
+#: src/ui/desktop/library.rs:733
 msgid "List view"
 msgstr "Listvy"
 
-#: src/ui/desktop/library.rs:734
+#: src/ui/desktop/library.rs:733
 msgid "Grid view"
 msgstr "Rutnätsvy"
 
-#: src/ui/desktop/library.rs:752
+#: src/ui/desktop/library.rs:751
 msgid "Hide sidebar"
 msgstr "Dölj sidofältet"
 
-#: src/ui/desktop/library.rs:764 src/ui/desktop/library.rs:2140
-#: src/ui/desktop/library.rs:2155 src/ui/desktop/library.rs:2254
-#: src/ui/desktop/browse.rs:16 src/ui/desktop/browse.rs:34
+#: src/ui/desktop/library.rs:763 src/ui/desktop/library.rs:2118
+#: src/ui/desktop/library.rs:2133 src/ui/desktop/library.rs:2236
+#: src/ui/desktop/browse.rs:16 src/ui/desktop/browse.rs:26
 msgid "Songs"
 msgstr "Låtar"
 
-#: src/ui/desktop/library.rs:765 src/ui/desktop/library.rs:2142
-#: src/ui/desktop/library.rs:2157 src/ui/desktop/library.rs:2266
+#: src/ui/desktop/library.rs:764 src/ui/desktop/library.rs:2120
+#: src/ui/desktop/library.rs:2135 src/ui/desktop/library.rs:2248
 #: src/ui/desktop/browse.rs:15
 msgid "Artists"
 msgstr "Artister"
 
-#: src/ui/desktop/library.rs:766 src/ui/desktop/browse.rs:14
+#: src/ui/desktop/library.rs:765 src/ui/desktop/browse.rs:14
 msgid "Genres"
 msgstr "Genrer"
 
-#: src/ui/desktop/library.rs:767 src/ui/desktop/stats.rs:16
+#: src/ui/desktop/library.rs:766 src/ui/desktop/stats.rs:8
 msgid "Listening stats"
 msgstr "Lyssningsstatistik"
 
-#: src/ui/desktop/library.rs:792 src/ui/desktop/library.rs:2032
-#: src/ui/desktop/library.rs:2158 src/ui/desktop/library.rs:2205
+#: src/ui/desktop/library.rs:791 src/ui/desktop/library.rs:2031
+#: src/ui/desktop/library.rs:2136 src/ui/desktop/library.rs:2189
 #: src/ui/desktop/preferences.rs:285 src/ui/desktop/library_shelf.rs:100
 #: src/ui/desktop/library_shelf.rs:291
 msgid "Playlists"
 msgstr "Spellistor"
 
-#: src/ui/desktop/library.rs:793 src/ui/desktop/library.rs:2340
+#: src/ui/desktop/library.rs:792 src/ui/desktop/library.rs:2318
 #: src/ui/keys.rs:47
 msgid "Favorites"
 msgstr "Favoriter"
 
-#: src/ui/desktop/library.rs:794
+#: src/ui/desktop/library.rs:793
 msgid "Discover"
 msgstr "Upptäck"
 
-#: src/ui/desktop/library.rs:833
+#: src/ui/desktop/library.rs:832
 msgid "Library"
 msgstr "Bibliotek"
 
-#: src/ui/desktop/library.rs:841 src/ui/desktop/library.rs:882
+#: src/ui/desktop/library.rs:840 src/ui/desktop/library.rs:881
 msgid "Search in Your Library"
 msgstr "Sök i ditt bibliotek"
 
-#: src/ui/desktop/library.rs:858
+#: src/ui/desktop/library.rs:857
 msgid "Library options"
 msgstr "Biblioteksalternativ"
 
-#: src/ui/desktop/library.rs:916
+#: src/ui/desktop/library.rs:915
 #, rust-format
 msgid "Show {kind}"
 msgstr "Visa {kind}"
 
-#: src/ui/desktop/library.rs:1121 src/ui/desktop/library.rs:1399
-#: src/ui/desktop/home.rs:313 src/ui/desktop/library_shelf.rs:345
+#: src/ui/desktop/library.rs:1118 src/ui/desktop/library.rs:1385
+#: src/ui/desktop/home.rs:270 src/ui/desktop/library_shelf.rs:345
 msgid "Playlist"
 msgstr "Spellista"
 
-#: src/ui/desktop/library.rs:1213
+#: src/ui/desktop/library.rs:1203
 msgid "No albums"
 msgstr "Inga album"
 
-#: src/ui/desktop/library.rs:1214 src/ui/desktop/home.rs:137
+#: src/ui/desktop/library.rs:1204 src/ui/desktop/home.rs:131
 msgid "Albums in your Navidrome library appear here."
 msgstr "Album från ditt Navidrome-bibliotek visas här."
 
-#: src/ui/desktop/library.rs:1234
+#: src/ui/desktop/library.rs:1224
 msgid "View artwork"
 msgstr "Visa omslag"
 
-#: src/ui/desktop/library.rs:1283 src/ui/desktop/library.rs:1681
+#: src/ui/desktop/library.rs:1273 src/ui/desktop/library.rs:1667
 #: src/ui/desktop/transport.rs:388
 msgid "Pause"
 msgstr "Pausa"
 
-#: src/ui/desktop/library.rs:1341 src/ui/desktop/library.rs:1404
-#: src/ui/desktop/library.rs:1738 src/ui/desktop/library.rs:2190
-#: src/ui/desktop/home.rs:219 src/ui/desktop/queue.rs:326
+#: src/ui/desktop/library.rs:1327 src/ui/desktop/library.rs:1390
+#: src/ui/desktop/library.rs:1724 src/ui/desktop/library.rs:2168
+#: src/ui/desktop/queue.rs:326
 msgid "More"
 msgstr "Mer"
 
-#: src/ui/desktop/library.rs:1419 src/ui/desktop/queue.rs:104
+#: src/ui/desktop/library.rs:1405 src/ui/desktop/queue.rs:104
 msgid "Nothing here yet."
 msgstr "Här finns inget än."
 
-#: src/ui/desktop/library.rs:1490
+#: src/ui/desktop/library.rs:1476
 msgctxt "column heading"
 msgid "TITLE"
 msgstr "TITEL"
 
-#: src/ui/desktop/library.rs:1548
+#: src/ui/desktop/library.rs:1534
 msgid "Sort by playlist order"
 msgstr "Sortera efter spellistans ordning"
 
-#: src/ui/desktop/library.rs:1555
+#: src/ui/desktop/library.rs:1541
 #, rust-format
 msgid "Sort by {column}"
 msgstr "Sortera efter {column}"
 
-#: src/ui/desktop/library.rs:1562
+#: src/ui/desktop/library.rs:1548
 msgid "Sort by duration"
 msgstr "Sortera efter längd"
 
-#: src/ui/desktop/library.rs:2034 src/ui/desktop/playlists.rs:20
+#: src/ui/desktop/library.rs:1890 src/ui/desktop/library.rs:2358
+#: src/ui/desktop/playlists.rs:166 src/ui/desktop/playlists.rs:273
+#: src/ui/desktop/preferences.rs:342 src/ui/desktop/preferences.rs:414
+#: src/ui/desktop/ratings.rs:106 src/ui/desktop/scrobble.rs:36
+#: src/ui/desktop/artwork.rs:42 src/ui/desktop/downloads.rs:49
+#: src/ui/desktop/sync.rs:128
+msgid "Retry"
+msgstr "Försök igen"
+
+#: src/ui/desktop/library.rs:2022 src/ui/desktop/playlists.rs:20
 msgid "Create playlist"
 msgstr "Skapa spellista"
 
-#: src/ui/desktop/library.rs:2044 src/ui/desktop/library.rs:2351
-#: src/ui/desktop/home.rs:235 src/ui/desktop/browse.rs:25
-#: src/ui/desktop/albums.rs:65 src/ui/desktop/stats.rs:22
-msgid "Refresh"
-msgstr "Uppdatera"
-
-#: src/ui/desktop/library.rs:2062 src/ui/desktop/library_shelf.rs:298
+#: src/ui/desktop/library.rs:2047 src/ui/desktop/library_shelf.rs:298
 msgid "No playlists"
 msgstr "Inga spellistor"
 
-#: src/ui/desktop/library.rs:2063
+#: src/ui/desktop/library.rs:2048
 msgid "Playlists available on your server appear here."
 msgstr "Spellistor som är tillgängliga på din server visas här."
 
-#: src/ui/desktop/library.rs:2077
+#: src/ui/desktop/library.rs:2062
 msgid "Search"
 msgstr "Sök"
 
-#: src/ui/desktop/library.rs:2086
+#: src/ui/desktop/library.rs:2070
 msgid "Recent searches"
 msgstr "Senaste sökningar"
 
-#: src/ui/desktop/library.rs:2096 src/ui/desktop/downloads.rs:58
+#: src/ui/desktop/library.rs:2080 src/ui/desktop/downloads.rs:58
 msgid "Remove"
 msgstr "Ta bort"
 
-#: src/ui/desktop/library.rs:2216
+#: src/ui/desktop/library.rs:2200
 #, rust-format
 msgid "No results for “{query}”"
 msgstr "Inga resultat för ”{query}”"
 
-#: src/ui/desktop/library.rs:2218
+#: src/ui/desktop/library.rs:2202
 msgid "Check the spelling, or try fewer words."
 msgstr "Kontrollera stavningen eller prova färre ord."
 
-#: src/ui/desktop/library.rs:2255
+#: src/ui/desktop/library.rs:2237
 msgid "Songs you favorite appear here."
 msgstr "Dina favoritlåtar visas här."
 
-#: src/ui/desktop/library.rs:2261
+#: src/ui/desktop/library.rs:2243
 msgid "Albums you favorite appear here."
 msgstr "Dina favoritalbum visas här."
 
-#: src/ui/desktop/library.rs:2267
+#: src/ui/desktop/library.rs:2249
 msgid "Artists you favorite appear here."
 msgstr "Dina favoritartister visas här."
 
-#: src/ui/desktop/library.rs:2280 src/ui/desktop/home.rs:123
+#: src/ui/desktop/library.rs:2260 src/ui/desktop/home.rs:118
 msgid "See all"
 msgstr "Visa alla"
 
-#: src/ui/desktop/library.rs:2341
+#: src/ui/desktop/library.rs:2319
 msgid "Favorite Songs"
 msgstr "Favoritlåtar"
 
-#: src/ui/desktop/library.rs:2342
+#: src/ui/desktop/library.rs:2320
 msgid "Favorite Albums"
 msgstr "Favoritalbum"
 
-#: src/ui/desktop/library.rs:2343
+#: src/ui/desktop/library.rs:2321
 msgid "Favorite Artists"
 msgstr "Favoritartister"
 
-#: src/ui/desktop/library.rs:2383
+#: src/ui/desktop/library.rs:2350
 #, rust-format
 msgid "Could not update Favorites for {name}. {error}"
 msgstr "Det gick inte att uppdatera favoriter för {name}. {error}"
@@ -573,76 +565,77 @@ msgstr "Det gick inte att uppdatera favoriter för {name}. {error}"
 msgid "No downloaded music is available for this account."
 msgstr "Ingen nedladdad musik finns för det här kontot."
 
-#: src/ui/desktop/home.rs:116
+#: src/ui/desktop/home.rs:111
 msgid "From your library"
 msgstr "Från ditt bibliotek"
 
-#: src/ui/desktop/home.rs:118
+#: src/ui/desktop/home.rs:113
 msgid "Recently played artists"
 msgstr "Senast spelade artister"
 
-#: src/ui/desktop/home.rs:155
+#: src/ui/desktop/home.rs:150
 msgid "Artists you listen to appear here."
 msgstr "Artister du lyssnar på visas här."
 
-#: src/ui/desktop/home.rs:217
-msgid "Less"
-msgstr "Mindre"
-
-#: src/ui/desktop/home.rs:230
+#: src/ui/desktop/home.rs:210
 msgid "Your playlists"
 msgstr "Dina spellistor"
 
-#: src/ui/desktop/home.rs:248
+#: src/ui/desktop/home.rs:221
 msgid "Playlists from your server appear here."
 msgstr "Spellistor från din server visas här."
 
-#: src/ui/desktop/home.rs:265
+#: src/ui/desktop/home.rs:237
 msgid "Welcome to your library"
 msgstr "Välkommen till ditt bibliotek"
 
-#: src/ui/desktop/home.rs:267
-msgid "Welcome back"
-msgstr "Välkommen tillbaka"
-
-#: src/ui/desktop/home.rs:278
+#: src/ui/desktop/home.rs:238
 msgid "Start with an album or one of your playlists."
 msgstr "Börja med ett album eller en av dina spellistor."
 
-#: src/ui/desktop/home.rs:280
+#: src/ui/desktop/home.rs:241
+msgid "Welcome back"
+msgstr "Välkommen tillbaka"
+
+#: src/ui/desktop/home.rs:241
 msgid "Your music, close at hand."
 msgstr "Din musik, nära till hands."
 
-#: src/ui/desktop/home.rs:295
+#: src/ui/desktop/home.rs:252
 msgid "Your recent listening will appear here as you play."
 msgstr "Det du nyligen lyssnat på visas här när du börjar spela musik."
 
-#: src/ui/desktop/mod.rs:137 src/ui/desktop/queue.rs:305
+#: src/ui/desktop/mod.rs:137 src/ui/desktop/mod.rs:212
+#: src/ui/desktop/queue.rs:305
 msgid "Loading…"
 msgstr "Läser in…"
 
-#: src/ui/desktop/mod.rs:224 src/ui/desktop/queue.rs:229
+#: src/ui/desktop/mod.rs:207
+msgid "Refresh"
+msgstr "Uppdatera"
+
+#: src/ui/desktop/mod.rs:298 src/ui/desktop/queue.rs:229
 msgid "Clear"
 msgstr "Rensa"
 
-#: src/ui/desktop/mod.rs:419
+#: src/ui/desktop/mod.rs:501
 msgid "Username"
 msgstr "Användarnamn"
 
-#: src/ui/desktop/mod.rs:420
+#: src/ui/desktop/mod.rs:502
 msgid "Password"
 msgstr "Lösenord"
 
-#: src/ui/desktop/mod.rs:465
+#: src/ui/desktop/mod.rs:547
 msgid "Connecting…"
 msgstr "Ansluter…"
 
-#: src/ui/desktop/mod.rs:466 src/ui/desktop/playlists.rs:214
+#: src/ui/desktop/mod.rs:548 src/ui/desktop/playlists.rs:214
 #: src/ui/desktop/lyrics_card.rs:320 src/ui/desktop/downloads.rs:41
 msgid "Cancel"
 msgstr "Avbryt"
 
-#: src/ui/desktop/mod.rs:473
+#: src/ui/desktop/mod.rs:555
 msgid "Open downloads offline"
 msgstr "Öppna nedladdningar offline"
 
@@ -877,7 +870,7 @@ msgstr ""
 "Servern kan vidarebefordra rapporter till tjänster som du har konfigurerat."
 
 #: src/ui/desktop/preferences.rs:445 src/ui/desktop/transport.rs:460
-#: src/ui/desktop/lyrics.rs:21 src/ui/desktop/lyrics.rs:158
+#: src/ui/desktop/lyrics.rs:22 src/ui/desktop/lyrics.rs:163
 msgid "Lyrics"
 msgstr "Låttext"
 
@@ -1066,7 +1059,7 @@ msgstr "Upprepa alla"
 msgid "Repeat one"
 msgstr "Upprepa en låt"
 
-#: src/ui/desktop/transport.rs:353 src/ui/desktop/lyrics.rs:76
+#: src/ui/desktop/transport.rs:353 src/ui/desktop/lyrics.rs:81
 msgid "Nothing playing"
 msgstr "Inget spelas"
 
@@ -1165,59 +1158,59 @@ msgstr "{minutes} min {seconds} s"
 msgid "{seconds} sec"
 msgstr "{seconds} s"
 
-#: src/ui/desktop/lyrics.rs:30
+#: src/ui/desktop/lyrics.rs:35
 msgid "Follow"
 msgstr "Följ"
 
-#: src/ui/desktop/lyrics.rs:40
+#: src/ui/desktop/lyrics.rs:45
 msgid "Create lyric image"
 msgstr "Skapa bild av låttexten"
 
-#: src/ui/desktop/lyrics.rs:57
+#: src/ui/desktop/lyrics.rs:62
 msgid "Close lyrics"
 msgstr "Stäng låttext"
 
-#: src/ui/desktop/lyrics.rs:77
+#: src/ui/desktop/lyrics.rs:82
 msgid "Play a song to see its lyrics."
 msgstr "Spela en låt för att se texten."
 
-#: src/ui/desktop/lyrics.rs:87 src/ui/desktop/lyrics_card.rs:399
+#: src/ui/desktop/lyrics.rs:92 src/ui/desktop/lyrics_card.rs:399
 msgid "Try again"
 msgstr "Försök igen"
 
-#: src/ui/desktop/lyrics.rs:93
+#: src/ui/desktop/lyrics.rs:98
 msgid "No lyrics"
 msgstr "Ingen låttext"
 
-#: src/ui/desktop/lyrics.rs:94
+#: src/ui/desktop/lyrics.rs:99
 msgid "No lyrics found for this track."
 msgstr "Ingen text hittades för den här låten."
 
-#: src/ui/desktop/lyrics.rs:98
+#: src/ui/desktop/lyrics.rs:103
 msgid "Instrumental"
 msgstr "Instrumental"
 
-#: src/ui/desktop/lyrics.rs:99
+#: src/ui/desktop/lyrics.rs:104
 msgid "No words for this track."
 msgstr "Det här spåret saknar sångtext."
 
-#: src/ui/desktop/lyrics.rs:103
+#: src/ui/desktop/lyrics.rs:108
 msgid "No matching recording"
 msgstr "Ingen matchande inspelning"
 
-#: src/ui/desktop/lyrics.rs:105
+#: src/ui/desktop/lyrics.rs:110
 msgid "The artist, title, album and duration must identify the same recording."
 msgstr "Artist, titel, album och längd måste identifiera samma inspelning."
 
-#: src/ui/desktop/lyrics.rs:112
+#: src/ui/desktop/lyrics.rs:117
 msgid "Timing is unavailable. Showing plain lyrics."
 msgstr "Tidsangivelser saknas. Låttexten visas utan synkronisering."
 
-#: src/ui/desktop/lyrics.rs:187
+#: src/ui/desktop/lyrics.rs:192
 msgid "Lyrics from Navidrome"
 msgstr "Låttext från Navidrome"
 
-#: src/ui/desktop/lyrics.rs:188
+#: src/ui/desktop/lyrics.rs:193
 msgid "Lyrics from LRCLIB"
 msgstr "Låttext från LRCLIB"
 
@@ -1272,15 +1265,15 @@ msgstr "Bilden kopierad"
 msgid "Image saved"
 msgstr "Bilden sparad"
 
-#: src/ui/desktop/browse.rs:60
+#: src/ui/desktop/browse.rs:52
 msgid "No results"
 msgstr "Inga resultat"
 
-#: src/ui/desktop/browse.rs:62
+#: src/ui/desktop/browse.rs:54
 msgid "End of list"
 msgstr "Slut på listan"
 
-#: src/ui/desktop/browse.rs:65
+#: src/ui/desktop/browse.rs:57
 msgid "Load more"
 msgstr "Läs in fler"
 
@@ -1300,27 +1293,27 @@ msgstr "Slumpmässigt urval"
 msgid "Year range"
 msgstr "Årsintervall"
 
-#: src/ui/desktop/albums.rs:74
+#: src/ui/desktop/albums.rs:35
 msgid "Listening history reported by your server."
 msgstr "Lyssningshistorik från din server."
 
-#: src/ui/desktop/albums.rs:84
+#: src/ui/desktop/albums.rs:37
 msgid "Refresh for another selection."
 msgstr "Uppdatera för ett annat urval."
 
-#: src/ui/desktop/albums.rs:96
+#: src/ui/desktop/albums.rs:70
 msgid "From year"
 msgstr "Från år"
 
-#: src/ui/desktop/albums.rs:98
+#: src/ui/desktop/albums.rs:72
 msgid "To year"
 msgstr "Till år"
 
-#: src/ui/desktop/albums.rs:126
+#: src/ui/desktop/albums.rs:100
 msgid "Apply"
 msgstr "Tillämpa"
 
-#: src/ui/desktop/albums.rs:134
+#: src/ui/desktop/albums.rs:108
 msgid "Enter years from 1 to 9999, with the first year no later than the last."
 msgstr ""
 "Ange år från 1 till 9999. Det första året får inte vara senare än det sista."
@@ -1368,24 +1361,24 @@ msgstr ""
 msgid "A new song will send a fresh update."
 msgstr "En ny låt skickar en ny uppdatering."
 
-#: src/ui/desktop/stats.rs:31
+#: src/ui/desktop/stats.rs:10
 msgid "Your Navidrome account’s library play counts, including other clients."
 msgstr ""
 "Spelningar i ditt Navidrome-kontos bibliotek, även från andra klienter."
 
-#: src/ui/desktop/stats.rs:52
+#: src/ui/desktop/stats.rs:27
 msgid "Last completed refresh"
 msgstr "Senaste slutförda uppdatering"
 
-#: src/ui/desktop/stats.rs:64
+#: src/ui/desktop/stats.rs:39
 msgid "Listening history unavailable"
 msgstr "Lyssningshistorik är inte tillgänglig"
 
-#: src/ui/desktop/stats.rs:65
+#: src/ui/desktop/stats.rs:40
 msgid "This server did not provide song play counts."
 msgstr "Servern tillhandahöll inga spelantal för låtar."
 
-#: src/ui/desktop/stats.rs:69
+#: src/ui/desktop/stats.rs:44
 msgid ""
 "Partial summary: some play counts, durations or library destinations are "
 "missing."
@@ -1393,28 +1386,28 @@ msgstr ""
 "Delvis sammanställning: vissa spelantal, längder eller bibliotekslänkar "
 "saknas."
 
-#: src/ui/desktop/stats.rs:77
+#: src/ui/desktop/stats.rs:52
 msgid "Total plays"
 msgstr "Totalt antal spelningar"
 
-#: src/ui/desktop/stats.rs:82
+#: src/ui/desktop/stats.rs:57
 msgid "Estimated listening time"
 msgstr "Uppskattad lyssningstid"
 
-#: src/ui/desktop/stats.rs:83
+#: src/ui/desktop/stats.rs:58
 #, rust-format
 msgid "{hours} h {minutes} min"
 msgstr "{hours} tim {minutes} min"
 
-#: src/ui/desktop/stats.rs:100
+#: src/ui/desktop/stats.rs:75
 msgid "No listening history yet"
 msgstr "Ingen lyssningshistorik ännu"
 
-#: src/ui/desktop/stats.rs:102
+#: src/ui/desktop/stats.rs:77
 msgid "Play music, then refresh to see your account’s listening summary."
 msgstr "Spela musik och uppdatera sedan för att se kontots lyssningsöversikt."
 
-#: src/ui/desktop/stats.rs:106
+#: src/ui/desktop/stats.rs:81
 msgid ""
 "Artist counts include every credited artist. Listening time uses song "
 "duration × plays."
@@ -1422,15 +1415,15 @@ msgstr ""
 "Varje medverkande artist tillgodoräknas låtens spelningar. Lyssningstid = "
 "låtlängd × spelningar."
 
-#: src/ui/desktop/stats.rs:115
+#: src/ui/desktop/stats.rs:90
 msgid "Top songs"
 msgstr "Mest spelade låtar"
 
-#: src/ui/desktop/stats.rs:116
+#: src/ui/desktop/stats.rs:91
 msgid "Top albums"
 msgstr "Mest spelade album"
 
-#: src/ui/desktop/stats.rs:117
+#: src/ui/desktop/stats.rs:92
 msgid "Top artists"
 msgstr "Mest spelade artister"
 
@@ -1570,65 +1563,65 @@ msgstr "{ready} av {total} låtar"
 msgid "Download failed"
 msgstr "Nedladdningen misslyckades"
 
-#: src/ui/desktop/downloads.rs:70
-msgid "Downloads"
-msgstr "Nedladdningar"
-
-#: src/ui/desktop/downloads.rs:73 src/ui/desktop/sync.rs:76
+#: src/ui/desktop/downloads.rs:68 src/ui/desktop/sync.rs:76
 msgid "Reconnect"
 msgstr "Anslut igen"
 
-#: src/ui/desktop/downloads.rs:83
+#: src/ui/desktop/downloads.rs:77
 msgid "Original quality · Stored on this device"
 msgstr "Originalkvalitet · Sparat på den här enheten"
 
-#: src/ui/desktop/downloads.rs:92
+#: src/ui/desktop/downloads.rs:80
+msgid "Downloads"
+msgstr "Nedladdningar"
+
+#: src/ui/desktop/downloads.rs:85
 msgid "Working offline"
 msgstr "Offline"
 
-#: src/ui/desktop/downloads.rs:142
+#: src/ui/desktop/downloads.rs:129
 msgid "No downloads yet. Use Download in a song, album or playlist menu."
 msgstr ""
 "Inga nedladdningar ännu. Välj Ladda ned i menyn för en låt, ett album eller "
 "en spellista."
 
-#: src/ui/desktop/downloads.rs:161
+#: src/ui/desktop/downloads.rs:148
 msgid "Reading collection…"
 msgstr "Läser samling…"
 
-#: src/ui/desktop/downloads.rs:163
+#: src/ui/desktop/downloads.rs:150
 msgid "Cancelled"
 msgstr "Avbruten"
 
-#: src/ui/desktop/downloads.rs:213
+#: src/ui/desktop/downloads.rs:200
 msgid "This download was removed."
 msgstr "Den här nedladdningen har tagits bort."
 
-#: src/ui/desktop/downloads.rs:231
+#: src/ui/desktop/downloads.rs:218
 msgid "Downloaded music"
 msgstr "Nedladdad musik"
 
-#: src/ui/desktop/downloads.rs:256 src/ui/desktop/downloads.rs:295
+#: src/ui/desktop/downloads.rs:239 src/ui/desktop/downloads.rs:278
 msgid "Available offline"
 msgstr "Tillgänglig offline"
 
-#: src/ui/desktop/downloads.rs:258
+#: src/ui/desktop/downloads.rs:241
 msgid "Manage"
 msgstr "Hantera"
 
-#: src/ui/desktop/downloads.rs:310
+#: src/ui/desktop/downloads.rs:293
 msgid "Queued for download"
 msgstr "I kö för nedladdning"
 
-#: src/ui/desktop/downloads.rs:314
+#: src/ui/desktop/downloads.rs:297
 msgid "Download cancelled"
 msgstr "Nedladdning avbruten"
 
-#: src/ui/desktop/downloads.rs:343
+#: src/ui/desktop/downloads.rs:326
 msgid "Retry download"
 msgstr "Försök ladda ned igen"
 
-#: src/ui/desktop/downloads.rs:345
+#: src/ui/desktop/downloads.rs:328
 msgid "Cancel download"
 msgstr "Avbryt nedladdning"
 

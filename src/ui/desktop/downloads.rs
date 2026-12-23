@@ -63,44 +63,31 @@ fn controls(v: &Paint<'_>, key: &str) -> El {
     )
 }
 pub(super) fn heading(v: &Paint<'_>) -> El {
-    let mut header = row()
-        .w_full()
-        .items_center()
-        .gap(12.)
-        .child(label(v.tr(mark("Downloads")), 28., 700., v.p.text).grow(1.));
-    if v.s.app.offline() {
-        header = header.child(
+    let actions = if v.s.app.offline() {
+        vec![
             v.button(&v.tr(mark("Reconnect")), false, |s, _| s.app.reconnect())
                 .key("downloads-reconnect"),
-        );
-    }
-    let used = v.s.app.downloads.bytes;
-    let mut block = col().w_full().gap(8.).mb(20.).child(header).child(
-        label(
-            format!(
-                "{} · {}",
-                bytes(used),
-                v.tr(mark("Original quality · Stored on this device"))
-            ),
-            13.,
-            400.,
-            v.p.secondary,
-        )
-        .wrap(),
+        ]
+    } else {
+        Vec::new()
+    };
+    let subtitle = format!(
+        "{} · {}",
+        bytes(v.s.app.downloads.bytes),
+        v.tr(mark("Original quality · Stored on this device"))
     );
+    let mut block = col().w_full().gap(8.).pb(20.).child(v.page_header(
+        &v.tr(mark("Downloads")),
+        Some(subtitle),
+        actions,
+    ));
     if v.s.app.offline() {
         block = block.child(label(v.tr(mark("Working offline")), 13., 600., v.p.accent));
     }
     if let Some(error) = &v.s.app.downloads.error {
-        block = block.child(
-            row()
-                .gap(12.)
-                .items_center()
-                .child(label(error, 13., 400., v.p.danger).grow(1.).wrap())
-                .child(v.button(&v.tr(mark("Retry")), false, |s, _| {
-                    s.app.retry_download_storage()
-                })),
-        );
+        block = block.child(library::retry_with(v, error, |s, _| {
+            s.app.retry_download_storage()
+        }));
     }
     if v.s.app.downloads.loading {
         block = block.child(v.loading());
@@ -248,19 +235,15 @@ pub(super) fn collection_heading(v: &Paint<'_>) -> El {
     header
 }
 pub(super) fn shelf_heading(v: &Paint<'_>) -> El {
-    row()
-        .w_full()
-        .min_h(44.)
-        .gap(12.)
-        .items_center()
-        .child(label(v.tr(mark("Available offline")), 20., 700., v.p.text).grow(1.))
-        .child(
-            v.button(&v.tr(mark("Manage")), false, |s, tx| {
+    v.section_header(
+        &v.tr(mark("Available offline")),
+        Some(
+            v.section_action(mark("Manage"), |s, tx| {
                 s.dispatch(Action::Open(Page::Downloads), tx)
             })
-            .fill(Color::TRANSPARENT)
             .key("home-downloads-manage"),
-        )
+        ),
+    )
 }
 pub(super) fn shelf(v: &Paint<'_>, columns: usize) -> El {
     if let Some(error) = &v.s.app.downloads.error {

@@ -41,7 +41,7 @@ cargo run --locked --features navidrome-demo --bin odea -- \
 | Option | Example |
 | --- | --- |
 | `--demo-page` | `search`, `album:alb0`, `playlist:pl1`, `artist:art0`, `settings` |
-| `--demo-show` | `signed-out`, `restoring`, `details`, `light,equalizer` |
+| `--demo-show` | `signed-out`, `restoring`, `details`, `refreshing`, `light,equalizer` |
 | `--demo-data` | `target/demo-profile` for a reusable test profile with `--demo` |
 | `--demo-shot` | Write the PNG and exit. `--demo-size` sets the inner window size. |
 

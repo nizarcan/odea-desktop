@@ -10,7 +10,7 @@ Use **Home** to revisit recently played music and **Discover** to explore the se
 
 | Starting point | Action |
 | --- | --- |
-| Home | Open an album, artist or playlist. The play overlay starts audio. **More** expands a section and **Less** collapses it. |
+| Home | Open an album, artist or playlist. The play overlay starts audio. **See more** expands a section and **Show less** collapses it. The refresh icon beside the page title reloads the page. |
 | Library shelf | Click the heading to cycle **Albums → Playlists → All**. Filtering and sorting follow the selected mode. |
 | Library options | Switch between list and grid or hide the sidebar. **Show sidebar** in the top bar restores it. |
 | Discover → Songs | Scroll to load more songs. The server must advertise OpenSubsonic. |

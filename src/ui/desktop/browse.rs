@@ -15,19 +15,11 @@ pub(super) fn heading(v: &Paint<'_>) -> El {
         Page::Artists => v.tr(mark("Artists")),
         _ => v.tr(mark("Songs")),
     };
-    let mut block = col().w_full().gap(12.).pb(20.).child(
-        row()
-            .w_full()
-            .items_center()
-            .gap(12.)
-            .child(label(title, 28., 700., v.p.text).wrap().min_w(0.).grow(1.))
-            .child(
-                v.icon_button(&v.tr(mark("Refresh")), Icon::Refresh, 16., |s, tx| {
-                    s.dispatch(Action::Browse(Browse::Refresh), tx);
-                })
-                .key("browse-refresh"),
-            ),
-    );
+    let mut block = col().w_full().gap(12.).pb(20.).child(v.page_header(
+        &title,
+        None,
+        vec![v.refresh_button()],
+    ));
     if let Page::Genre(name) | Page::GenreAlbums(name) = page {
         let mut tabs = row().gap(8.);
         for (title, target) in [

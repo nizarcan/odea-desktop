@@ -140,6 +140,80 @@ impl Paint<'_> {
                 self.p.secondary,
             ))
     }
+    /// Every page opens with this: title at the start, actions at the end, refresh last.
+    fn page_header(&self, title: &str, subtitle: Option<String>, actions: Vec<El>) -> El {
+        let mut head = row().w_full().min_h(32.).gap(8.).items_center().child(
+            label(title, 28., 700., self.p.text)
+                .wrap()
+                .min_w(0.)
+                .grow(1.),
+        );
+        if actions.len() > 1 {
+            head = head.flex_wrap();
+        }
+        let block = col().w_full().gap(8.).child(head.children(actions));
+        block.children(subtitle.map(|text| label(text, 14., 400., self.p.secondary).wrap()))
+    }
+    fn section_title(&self, title: &str) -> El {
+        label(title, 20., 700., self.p.text).wrap()
+    }
+    fn section_header(&self, title: &str, action: Option<El>) -> El {
+        row()
+            .w_full()
+            .min_h(44.)
+            .items_center()
+            .gap(12.)
+            .child(self.section_title(title).min_w(0.).grow(1.))
+            .children(action)
+    }
+    /// The quiet text action at the end of a section heading. Its text lines up
+    /// with the refresh icon above it.
+    fn section_action(
+        &self,
+        name: &'static str,
+        action: impl Fn(&mut State, &mut Tx) + 'static,
+    ) -> El {
+        self.button(&self.tr(name), false, action)
+            .px(8.)
+            .fill(Color::TRANSPARENT)
+    }
+    fn expand_action(&self, expanded: bool, action: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+        let name = if expanded {
+            mark("Show less")
+        } else {
+            mark("See more")
+        };
+        self.section_action(name, action)
+    }
+    /// Refreshing turns the icon in place, so content already on screen never moves.
+    fn refresh_button(&self) -> El {
+        let app = &self.s.app;
+        let page = app.presentation.page().clone();
+        let busy = match &page {
+            Page::Home => app.presentation.navidrome_playlists.refreshing || app.list_loading,
+            Page::Playlists => app.presentation.navidrome_playlists.refreshing,
+            Page::Stats => app.stats.loading,
+            page if page.is_favorites() => app.presentation.navidrome_favorites.loading,
+            page if page.is_browse() => app.browse.current().is_some_and(|list| list.loading),
+            _ => app.list_loading,
+        };
+        let mut icon = self.icon(Icon::Refresh, 16., self.p.secondary);
+        if busy {
+            icon = icon.looping(rune::LoopSpec::rotation(
+                1. / crate::theme::SPINNER_TURNS_PER_SECOND,
+            ));
+        }
+        let button = self
+            .round_button(&self.tr(mark("Refresh")), icon, move |s, tx| {
+                s.dispatch(Action::Reload(page.clone()), tx)
+            })
+            .key("page-refresh");
+        if busy {
+            button.append_control_description(self.tr(mark("Loading…")))
+        } else {
+            button
+        }
+    }
     fn empty(&self, icon: Icon, title: &str, detail: &str) -> El {
         col()
             .w_full()
@@ -246,6 +320,14 @@ impl Paint<'_> {
         ink: Srgba,
         action: impl Fn(&mut State, &mut Tx) + 'static,
     ) -> El {
+        self.round_button(name, self.icon(icon, size, ink), action)
+    }
+    fn round_button(
+        &self,
+        name: &str,
+        icon: El,
+        action: impl Fn(&mut State, &mut Tx) + 'static,
+    ) -> El {
         el().size(32., 32.)
             .center()
             .radius(16.)
@@ -254,7 +336,7 @@ impl Paint<'_> {
             .role("button")
             .label(name)
             .focusable(true)
-            .child(self.icon(icon, size, ink))
+            .child(icon)
             .on_press(action)
     }
     fn button(

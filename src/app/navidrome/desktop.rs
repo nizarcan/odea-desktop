@@ -576,6 +576,12 @@ impl State {
                     "library-search" | "library-filtered" | "library-empty"
                 )
             });
+            if flags.contains(&"refreshing") {
+                state.app.presentation.navidrome_playlists.refreshing = true;
+                state.app.presentation.navidrome_favorites.loading = true;
+                state.app.stats.loading = true;
+                state.app.list_loading = true;
+            }
             if flags.contains(&"library-filtered") {
                 state.library_filter.replace_text("Bonobo");
             } else if flags.contains(&"library-empty") {

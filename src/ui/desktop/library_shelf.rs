@@ -281,7 +281,7 @@ pub(super) fn list(v: &Paint<'_>, width: f32) -> El {
                     .key("shelf-playlists-error")
                     .px(8.),
             );
-        } else if playlists.refreshing || playlists.list.is_loading() {
+        } else if playlists.list.is_loading() && order.is_empty() {
             list = list.child(
                 row()
                     .px(8.)

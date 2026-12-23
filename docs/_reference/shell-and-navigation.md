@@ -37,6 +37,6 @@ The application shell stays fixed while pages change. Navigation preserves playb
 - Name and recent-listening order work for both collection types; Recently added is album-only.
 - Use the existing album row and artwork treatment for playlists with a Playlist subtitle.
 - Type and ID together identify each entry; matching names or IDs never merge different collections.
-- Playlist loading, empty and failed refresh use shared inline feedback; cached rows stay usable, including during a failed refresh.
+- Playlist loading, empty and failed refresh use shared inline feedback; cached rows stay usable, including during a failed refresh. Loading shows only while the shelf has no rows; a refresh behind existing rows is silent.
 - Library options uses the shared anchored menu with checked **List view** and **Grid view** choices, then **Hide sidebar**. The existing top-bar control restores the sidebar.
 - Keep four navigation rows, album rows and artwork, compact layout preference, resizing and sorting intact.

@@ -30,65 +30,39 @@ pub(super) fn heading(v: &Paint<'_>) -> El {
     } else {
         v.tr(name(order))
     };
-    let page = v.s.app.presentation.page().clone();
-    let mut block = col().w_full().gap(10.).pb(18.).child(
-        row()
-            .w_full()
-            .gap(8.)
-            .items_center()
-            .flex_wrap()
-            .child(label(v.tr(mark("Albums")), 28., 700., v.p.text).grow(1.))
-            .child(
-                row()
-                    .key("album-order")
-                    .h(32.)
-                    .px(12.)
-                    .gap(6.)
-                    .radius(16.)
-                    .items_center()
-                    .fill(color(v.p.surface))
-                    .hover(color(v.p.surface_hover))
-                    .role("button")
-                    .label(&title)
-                    .focusable(true)
-                    .child(v.icon(Icon::ChevronDown, 14., v.p.secondary))
-                    .child(label(title, 13., 600., v.p.text))
-                    .on_press(|s: &mut State, _: &mut rune::Tx| {
-                        s.menu = if s.menu == Some("album-order") {
-                            None
-                        } else {
-                            Some("album-order")
-                        }
-                    }),
-            )
-            .child(
-                v.icon_button(&v.tr(mark("Refresh")), Icon::Refresh, 16., move |s, tx| {
-                    s.dispatch(Action::Reload(page.clone()), tx)
-                })
-                .key("album-discovery-refresh"),
-            ),
-    );
-    if matches!(order, Order::Recent | Order::Frequent) {
-        block = block.child(
-            label(
-                v.tr(mark("Listening history reported by your server.")),
-                13.,
-                400.,
-                v.p.secondary,
-            )
-            .wrap(),
-        );
-    } else if order == Order::Random {
-        block = block.child(
-            label(
-                v.tr(mark("Refresh for another selection.")),
-                13.,
-                400.,
-                v.p.secondary,
-            )
-            .wrap(),
-        );
-    }
+    let subtitle = match order {
+        Order::Recent | Order::Frequent => {
+            Some(v.tr(mark("Listening history reported by your server.")))
+        }
+        Order::Random => Some(v.tr(mark("Refresh for another selection."))),
+        _ => None,
+    };
+    let picker = row()
+        .key("album-order")
+        .h(32.)
+        .px(12.)
+        .gap(6.)
+        .radius(16.)
+        .items_center()
+        .fill(color(v.p.surface))
+        .hover(color(v.p.surface_hover))
+        .role("button")
+        .label(&title)
+        .focusable(true)
+        .child(label(title, 13., 600., v.p.text))
+        .child(v.icon(Icon::ChevronDown, 14., v.p.secondary))
+        .on_press(|s: &mut State, _: &mut rune::Tx| {
+            s.menu = if s.menu == Some("album-order") {
+                None
+            } else {
+                Some("album-order")
+            }
+        });
+    let mut block = col().w_full().gap(12.).pb(20.).child(v.page_header(
+        &v.tr(mark("Albums")),
+        subtitle,
+        vec![picker, v.refresh_button()],
+    ));
     if matches!(order, Order::Year { .. }) {
         let mut fields = row().w_full().items_end().gap(10.).flex_wrap();
         for i in 0..2 {

@@ -120,9 +120,8 @@ pub(super) fn shell(v: &Paint<'_>) -> El {
                 24.
             })
             .pt(match page {
-                Page::Artist(_) | Page::LikedSongs | Page::FavoriteGroup(_) => 8.,
+                Page::Artist(_) => 8.,
                 Page::Search => 10.,
-                Page::Settings => 16.,
                 _ => 22.,
             })
             .pb(48.)
@@ -985,9 +984,6 @@ fn sidebar(v: &Paint<'_>, width: f32) -> El {
     }
     side
 }
-fn heading(v: &Paint<'_>, text: &str) -> El {
-    label(text, 28., 700., v.p.text).pb(18.)
-}
 pub(super) fn favorite_context(tile: El, kind: FavoriteKind, id: &str) -> El {
     let uri = kind.uri(id);
     tile.on_secondary_press(move |s: &mut State, p, _| {
@@ -1013,10 +1009,11 @@ fn credits(
     v: &Paint<'_>,
     name: &str,
     by: &crate::navidrome::api::ArtistCredits,
+    size: f32,
     weight: f32,
 ) -> El {
     if by.artists.iter().all(|a| a.name.trim().is_empty()) {
-        return credit(v, name, by.artist_id.as_deref()).font(TextStyle::new(14., weight));
+        return credit(v, name, by.artist_id.as_deref()).font(TextStyle::new(size, weight));
     }
     let mut names = row().min_w(0.).items_center().gap(3.);
     for (i, a) in by
@@ -1028,7 +1025,7 @@ fn credits(
         if i > 0 {
             names = names.child(label(",", 12.5, 400., v.p.secondary));
         }
-        names = names.child(credit(v, &a.name, a.id.as_deref()).font(TextStyle::new(14., weight)));
+        names = names.child(credit(v, &a.name, a.id.as_deref()).font(TextStyle::new(size, weight)));
     }
     names
 }
@@ -1197,14 +1194,7 @@ fn album_status(v: &Paint<'_>) -> El {
     let a = &v.s.app;
     let mut page = col();
     if let Some(e) = &a.error {
-        page = page.child(
-            row()
-                .pl(8.)
-                .gap(8.)
-                .items_center()
-                .child(v.icon(Icon::CircleAlert, 16., v.p.danger))
-                .child(retry(v, e, Action::Reload(Page::Albums)).key("album-list-error")),
-        );
+        page = page.child(retry(v, e, Action::Reload(Page::Albums)).key("album-list-error"));
     } else if a.list_loading || a.restoring_login {
         page = page.child(v.loading());
     } else if a.albums.is_empty() {
@@ -1310,11 +1300,7 @@ fn album(v: &Paint<'_>) -> El {
     let app = &v.s.app;
     let Some(a) = app.album.as_ref() else {
         return if let Some(e) = &app.error {
-            col().child(label(e, 14., 400., v.p.danger)).child(v.button(
-                &v.tr(mark("Retry")),
-                false,
-                |s, tx| s.dispatch(Action::Reload(s.app.presentation.page().clone()), tx),
-            ))
+            retry(v, e, Action::Reload(app.presentation.page().clone()))
         } else {
             v.loading()
         };
@@ -1724,14 +1710,14 @@ pub(super) fn songs(v: &Paint<'_>) -> El {
                     .gap(5.)
                     .child(label(&song.title, 14., 550., ink).truncate())
                     .child(label("•", 12., 400., p.secondary))
-                    .child(credits(&v, &song.artist, &song.credits, 500.))
+                    .child(credits(&v, &song.artist, &song.credits, 14., 500.))
             } else {
                 col()
                     .min_w(0.)
                     .grow(1.)
                     .items_start()
                     .child(label(&song.title, 14., 550., ink).w_full().truncate())
-                    .child(credits(&v, &song.artist, &song.credits, 500.))
+                    .child(credits(&v, &song.artist, &song.credits, 14., 500.))
             };
             let uri = FavoriteKind::Song.uri(&song.id);
             let more = v
@@ -1893,6 +1879,14 @@ pub(super) fn track_key(s: &mut State, k: &rune::KeyEvent, tx: &mut Tx) -> bool 
     true
 }
 pub(super) fn retry(v: &Paint<'_>, error: &str, action: Action) -> El {
+    retry_with(v, error, move |s, tx| s.dispatch(action.clone(), tx))
+}
+/// A failed page or list: the reason, then Retry beside it.
+pub(super) fn retry_with(
+    v: &Paint<'_>,
+    error: &str,
+    action: impl Fn(&mut State, &mut rune::Tx) + 'static,
+) -> El {
     let name = v.tr(mark("Retry"));
     row()
         .w_full()
@@ -1914,7 +1908,7 @@ pub(super) fn retry(v: &Paint<'_>, error: &str, action: Action) -> El {
                 .hover(color(v.p.surface_hover))
                 .child(v.icon(Icon::Refresh, 14., v.p.secondary))
                 .child(label(name, 13., 600., v.p.text))
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.dispatch(action.clone(), tx)),
+                .on_press(action),
         )
 }
 fn failed<T>(state: &Loadable<T>) -> Option<&str> {
@@ -1960,7 +1954,7 @@ fn catalogue_button(
     {
         hit_row = hit_row
             .child(label("·", 14., 400., v.p.secondary).mx(1.))
-            .child(credits(v, by, details, 400.));
+            .child(credits(v, by, details, 14., 400.));
     }
     hit_row
 }
@@ -2024,33 +2018,24 @@ fn playlists(v: &Paint<'_>) -> El {
 
 fn playlists_header(v: &Paint<'_>) -> El {
     let state = &v.s.app.presentation.navidrome_playlists;
-    let mut head = col().w_full().gap(12.).child(
-        row()
-            .items_center()
-            .flex_wrap()
-            .gap(12.)
-            .child(heading(v, &v.tr(mark("Playlists"))).grow(1.))
-            .child(
-                v.button(&v.tr(mark("Create playlist")), true, |s, tx| {
-                    s.playlist_name.clear();
-                    s.dispatch(
-                        Action::EditPlaylists(navidrome::playlists::Action::Open(Vec::new())),
-                        tx,
-                    );
-                })
-                .key("create-playlist"),
-            )
-            .child(
-                v.button(&v.tr(mark("Refresh")), false, |s, tx| {
-                    s.dispatch(Action::Reload(Page::Playlists), tx)
-                })
-                .key("refresh-playlists"),
-            ),
-    );
+    let create = v
+        .button(&v.tr(mark("Create playlist")), true, |s, tx| {
+            s.playlist_name.clear();
+            s.dispatch(
+                Action::EditPlaylists(navidrome::playlists::Action::Open(Vec::new())),
+                tx,
+            );
+        })
+        .key("create-playlist");
+    let mut head = col().w_full().gap(12.).pb(20.).child(v.page_header(
+        &v.tr(mark("Playlists")),
+        None,
+        vec![create, v.refresh_button()],
+    ));
     if let Some(progress) = playlists::progress(v, None) {
         head = head.child(progress);
     }
-    if state.refreshing {
+    if state.refreshing && state.list.get().is_none() {
         head = head.child(v.loading());
     }
     if let Some(error) = &state.error {
@@ -2079,11 +2064,10 @@ fn search(v: &Paint<'_>) -> El {
                 )
                 .mt(6.);
         }
-        list =
-            col()
-                .w_full()
-                .pt(6.)
-                .child(label(v.tr(mark("Recent searches")), 17., 700., v.p.text));
+        list = col()
+            .w_full()
+            .pt(6.)
+            .child(v.section_title(&v.tr(mark("Recent searches"))));
         let mut terms = row().flex_wrap().gap(8.).mt(12.);
         for term in &s.recent {
             let query = term.clone();
@@ -2129,12 +2113,6 @@ fn search(v: &Paint<'_>) -> El {
         }
         return list.child(terms);
     }
-    if v.s.app.presentation.search.typed_at.is_some()
-        || s.catalogue.is_loading()
-        || s.playlists.is_loading()
-    {
-        list = list.child(v.loading());
-    }
     if let Some(error) = failed(&s.catalogue) {
         let title = [
             v.tr(mark("Songs")),
@@ -2142,7 +2120,7 @@ fn search(v: &Paint<'_>) -> El {
             v.tr(mark("Artists")),
         ]
         .join(" · ");
-        list = list.child(label(title, 17., 700., v.p.text)).child(retry(
+        list = list.child(v.section_title(&title)).child(retry(
             v,
             error,
             Action::NavidromeSearch(Search::Retry(SearchPart::Catalogue)),
@@ -2158,7 +2136,7 @@ fn search(v: &Paint<'_>) -> El {
             Hit::Playlist(_) => mark("Playlists"),
         };
         if previous != Some(section) {
-            list = list.child(label(v.tr(section), 17., 700., v.p.text).mt(9.));
+            list = list.child(v.section_title(&v.tr(section)).mt(9.));
             previous = Some(section);
         }
         let icon = match hit {
@@ -2200,9 +2178,15 @@ fn search(v: &Paint<'_>) -> El {
         }
         list = list.child(line);
     }
+    if v.s.app.presentation.search.typed_at.is_some()
+        || s.catalogue.is_loading()
+        || s.playlists.is_loading()
+    {
+        list = list.child(v.loading());
+    }
     if let Some(error) = failed(&s.playlists) {
         list = list
-            .child(label(v.tr(mark("Playlists")), 17., 700., v.p.text).mt(9.))
+            .child(v.section_title(&v.tr(mark("Playlists"))).mt(9.))
             .child(retry(
                 v,
                 error,
@@ -2224,17 +2208,15 @@ fn search(v: &Paint<'_>) -> El {
 fn collection(v: &Paint<'_>) -> El {
     let state = &v.s.app.presentation.navidrome_search;
     match &state.collection {
-        Loadable::Loaded(Collection::Playlist { name, .. }) => col().child(heading(v, name)),
+        Loadable::Loaded(Collection::Playlist { name, .. }) => {
+            v.page_header(name, None, Vec::new())
+        }
         Loadable::Loaded(Collection::Artist {
             name,
             albums,
             cover_art,
         }) => artist::show(v, name, albums, cover_art.as_deref()),
-        Loadable::Failed(e) => col().child(label(e, 14., 400., v.p.danger)).child(v.button(
-            &v.tr(mark("Retry")),
-            false,
-            |s, tx| s.dispatch(Action::Reload(s.app.presentation.page().clone()), tx),
-        )),
+        Loadable::Failed(e) => retry(v, e, Action::Reload(v.s.app.presentation.page().clone())),
         _ => v.loading(),
     }
 }
@@ -2272,18 +2254,14 @@ fn favorites(v: &Paint<'_>) -> El {
             continue;
         }
         if group.is_none() {
-            let mut head = row()
-                .items_center()
-                .child(label(v.tr(title), 18., 700., v.p.text).grow(1.));
-            if count > 0 {
-                head = head.child(
-                    v.button(&v.tr(mark("See all")), false, move |s, tx| {
+            let head = v.section_header(
+                &v.tr(title),
+                (count > 0).then(|| {
+                    v.section_action(mark("See all"), move |s, tx| {
                         s.dispatch(Action::Open(Page::FavoriteGroup(kind)), tx)
                     })
-                    .px(5.)
-                    .fill(Color::TRANSPARENT),
-                );
-            }
+                }),
+            );
             page = page.child(head);
         }
         if count == 0 {
@@ -2314,7 +2292,7 @@ fn favorites(v: &Paint<'_>) -> El {
                             height: bounds.1,
                         };
                         if r == 0 {
-                            favorites_header(&v, group).pb(14.)
+                            favorites_header(&v, group).pb(20.)
                         } else {
                             favorite_row(&v, kind, (r - 1) * cols, cols, count).h(240.)
                         }
@@ -2342,27 +2320,16 @@ fn favorites_header(v: &Paint<'_>, group: Option<FavoriteKind>) -> El {
         Some(FavoriteKind::Album) => mark("Favorite Albums"),
         Some(FavoriteKind::Artist) => mark("Favorite Artists"),
     };
-    let mut page = col().gap(14.).child(
-        row()
-            .items_center()
-            .gap(4.)
-            .child(label(v.tr(title), 28., 700., v.p.text))
-            .child(
-                v.icon_button(&v.tr(mark("Refresh")), Icon::Refresh, 16., |s, tx| {
-                    s.dispatch(Action::Reload(s.app.presentation.page().clone()), tx)
-                })
-                .disabled(state.loading),
-            ),
-    );
-    if state.loading {
+    let mut page =
+        col()
+            .w_full()
+            .gap(14.)
+            .child(v.page_header(&v.tr(title), None, vec![v.refresh_button()]));
+    if state.loading && !state.ready {
         page = page.child(v.loading());
     }
     if let Some(e) = &state.error {
-        page = page.child(label(e, 14., 400., v.p.danger)).child(v.button(
-            &v.tr(mark("Retry")),
-            false,
-            |s, tx| s.dispatch(Action::Reload(Page::LikedSongs), tx),
-        ));
+        page = page.child(retry(v, e, Action::Reload(Page::LikedSongs)));
     }
     page
 }
@@ -2442,13 +2409,12 @@ fn favorite_row(v: &Paint<'_>, kind: FavoriteKind, start: usize, cols: usize, li
         }
         let subtitle = by.map_or_else(
             || label(v.tr(mark("Artist")), 12.5, 400., v.p.secondary),
-            |(name, by)| credits(v, name, by, 500.),
+            |(name, by)| credits(v, name, by, 12.5, 400.),
         );
         let tile = col()
             .w(172.)
-            .px(12.)
-            .pt(12.)
-            .pb(8.)
+            .padding(12.)
+            .gap(2.)
             .radius(8.)
             .role("button")
             .focusable(true)
@@ -2456,7 +2422,7 @@ fn favorite_row(v: &Paint<'_>, kind: FavoriteKind, start: usize, cols: usize, li
             .hover_group()
             .hover(color(v.p.surface_hover))
             .child(art)
-            .child(label(name, 14., 600., v.p.text).mt(10.).truncate())
+            .child(label(name, 14., 600., v.p.text).mt(8.).truncate())
             .child(subtitle)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.dispatch(action.clone(), tx));
         band = band.child(favorite_context(tile, kind, id));

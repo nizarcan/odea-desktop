@@ -433,13 +433,16 @@ fn library_playlists_keep_cached_rows_during_loading_and_error_and_support_retry
     let has = |rt: &Runtime<State>, key: &str| {
         rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
     };
-    rt.update(|s, _| s.app.presentation.navidrome_playlists.refreshing = true);
+    rt.update(|s, _| s.app.presentation.navidrome_playlists.list = Loadable::Loading);
     rt.frame(0.);
     rt.settle_all();
     assert!(has(&rt, "shelf-playlists-loading"));
+    rt.update(|s, _| s.app.populate_demo_playlists(&[]));
+    rt.frame(0.);
+    rt.settle_all();
+    assert!(!has(&rt, "shelf-playlists-loading"));
     assert!(has(&rt, "library-playlist-list0"));
     rt.update(|s, _| {
-        s.app.presentation.navidrome_playlists.refreshing = false;
         s.app.presentation.navidrome_playlists.error = Some("Unavailable".into());
     });
     rt.frame(0.);
@@ -460,6 +463,70 @@ fn library_playlists_keep_cached_rows_during_loading_and_error_and_support_retry
     rt.frame(0.);
     rt.settle_all();
     assert!(has(&rt, "shelf-playlists-empty"));
+}
+
+#[test]
+fn refreshing_leaves_content_already_on_screen_in_place() {
+    for page in ["home", "playlists", "favorites", "stats", "albums"] {
+        let mut rt = runtime(page, "restored,library-playlists");
+        let layout = |rt: &mut Runtime<State>| {
+            rt.frame(0.);
+            rt.settle_all();
+            rt.elements()
+                .into_iter()
+                .filter_map(|e| Some((e.key?, e.rect[0], e.rect[1])))
+                .collect::<Vec<_>>()
+        };
+        let before = layout(&mut rt);
+        assert!(!before.is_empty());
+        for busy in [true, false] {
+            rt.update(|s, _| {
+                s.app.presentation.navidrome_playlists.refreshing = busy;
+                s.app.presentation.navidrome_favorites.loading = busy;
+                s.app.stats.loading = busy;
+                s.app.downloads.loading = busy;
+                s.app.list_loading = busy;
+            });
+            assert_eq!(layout(&mut rt), before, "{page}, busy: {busy}");
+        }
+    }
+}
+
+#[test]
+fn every_page_keeps_its_one_refresh_button_in_the_same_place() {
+    for pages in [
+        &["home", "playlists", "favorites", "favorite-songs"][..],
+        &[
+            "albums",
+            "albums:random",
+            "songs",
+            "artists",
+            "genres",
+            "stats",
+        ][..],
+    ] {
+        for width in [760., 1280.] {
+            let mut expected = None;
+            for page in pages {
+                let mut rt = runtime(page, "restored");
+                rt.set_viewport((width, 800.), 2.);
+                rt.frame(0.);
+                rt.settle_all();
+                let buttons: Vec<_> = rt
+                    .elements()
+                    .into_iter()
+                    .filter(|e| e.role == "button" && e.label.as_deref() == Some("Refresh"))
+                    .map(|e| e.rect)
+                    .collect();
+                assert_eq!(buttons.len(), 1, "{page} at {width}");
+                assert_eq!(
+                    buttons[0],
+                    *expected.get_or_insert(buttons[0]),
+                    "{page} at {width}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -501,11 +568,7 @@ fn album_discovery_menu_preserves_local_history_and_random_back_navigation() {
     );
     assert_eq!(history, rt.state.app.presentation.recent_contexts);
     assert!(rt.state.app.transport.paused);
-    assert!(rt.accessibility_action(
-        "album-discovery-refresh",
-        rune::accesskit::Action::Click,
-        None
-    ));
+    assert!(rt.accessibility_action("page-refresh", rune::accesskit::Action::Click, None));
     rt.frame(0.);
     assert_eq!(
         rt.state.app.presentation.page(),
@@ -902,11 +965,7 @@ fn home_refresh_failure_retains_cards_and_retry_recovers() {
             .iter()
             .any(|e| e.key.as_deref() == Some("playlist-list0"))
     );
-    assert!(rt.accessibility_action(
-        "home-refresh-playlists",
-        rune::accesskit::Action::Click,
-        None
-    ));
+    assert!(rt.accessibility_action("page-refresh", rune::accesskit::Action::Click, None));
     rt.frame(0.);
     rt.settle_all();
     assert!(

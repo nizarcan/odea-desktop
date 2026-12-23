@@ -33,40 +33,25 @@ fn shelf(
     expanded: bool,
     field: fn(&mut Options) -> &mut bool,
 ) -> El {
-    let mut head = row()
-        .w_full()
-        .items_center()
-        .child(label(v.tr(name), 26., 700., v.p.text).grow(1.));
-    if count > cols {
-        head = head.child(
-            v.button(
-                &v.tr(if expanded {
-                    mark("Show less")
-                } else {
-                    mark("See more")
-                }),
-                false,
-                move |s, _| {
-                    let open = field(s.artist_options());
-                    *open = !*open;
-                },
-            )
-            .fill(Color::TRANSPARENT),
-        );
-    }
-    head
+    v.section_header(
+        &v.tr(name),
+        (count > cols).then(|| {
+            v.expand_action(expanded, move |s, _| {
+                let open = field(s.artist_options());
+                *open = !*open;
+            })
+        }),
+    )
 }
 
 fn status<T>(v: &Paint<'_>, data: &Loadable<T>, empty: &'static str) -> El {
     match data {
         Loadable::Loading => v.loading(),
-        Loadable::Failed(error) => row()
-            .gap(8.)
-            .items_center()
-            .child(label(error, 14., 400., v.p.secondary).wrap())
-            .child(v.button(&v.tr(mark("Retry")), false, |s, tx| {
-                s.dispatch(Action::Reload(s.app.presentation.page().clone()), tx)
-            })),
+        Loadable::Failed(error) => library::retry(
+            v,
+            error,
+            Action::Reload(v.s.app.presentation.page().clone()),
+        ),
         _ => label(v.tr(empty), 14., 400., v.p.secondary),
     }
 }
@@ -423,12 +408,12 @@ pub(super) fn show(v: &Paint<'_>, _name: &str, albums: &[Album], _portrait: Opti
                     );
                 }
                 if r == about_row {
-                    let mut section = col().w_full().px(gutter).pt(24.).gap(8.).child(label(
-                        v.tr(mark("About")),
-                        26.,
-                        700.,
-                        v.p.text,
-                    ));
+                    let mut section = col()
+                        .w_full()
+                        .px(gutter)
+                        .pt(24.)
+                        .gap(8.)
+                        .child(v.section_header(&v.tr(mark("About")), None));
                     if let Some(bio) = state
                         .artist_info
                         .get()

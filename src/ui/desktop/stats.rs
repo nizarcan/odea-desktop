@@ -4,39 +4,14 @@ use crate::navidrome::stats::Entry;
 
 pub(super) fn page(v: &Paint<'_>) -> El {
     let stats = &v.s.app.stats;
-    let mut body = col()
-        .w_full()
-        .gap(16.)
-        .child(
-            row()
-                .w_full()
-                .gap(12.)
-                .items_center()
-                .child(
-                    label(v.tr(mark("Listening stats")), 28., 700., v.p.text)
-                        .wrap()
-                        .min_w(0.)
-                        .grow(1.),
-                )
-                .child(
-                    v.icon_button(&v.tr(mark("Refresh")), Icon::Refresh, 16., |s, tx| {
-                        s.dispatch(Action::Reload(Page::Stats), tx);
-                    })
-                    .key("stats-refresh"),
-                ),
-        )
-        .child(
-            label(
-                v.tr(mark(
-                    "Your Navidrome account’s library play counts, including other clients.",
-                )),
-                14.,
-                400.,
-                v.p.secondary,
-            )
-            .wrap(),
-        );
-    if stats.loading {
+    let mut body = col().w_full().gap(16.).child(v.page_header(
+        &v.tr(mark("Listening stats")),
+        Some(v.tr(mark(
+            "Your Navidrome account’s library play counts, including other clients.",
+        ))),
+        vec![v.refresh_button()],
+    ));
+    if stats.loading && stats.summary.is_none() {
         body = body.child(v.loading());
     }
     if let Some(error) = &stats.error {
@@ -120,7 +95,7 @@ pub(super) fn page(v: &Paint<'_>) -> El {
             .min_w(0.)
             .grow(1.)
             .gap(4.)
-            .child(label(v.tr(title), 20., 700., v.p.text).pb(8.));
+            .child(v.section_title(&v.tr(title)).pb(8.));
         for (index, entry) in entries.iter().enumerate() {
             section = section.child(ranked(v, kind, index, entry));
         }
