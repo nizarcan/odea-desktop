@@ -249,6 +249,8 @@ pub struct App {
     listening_session: session::State,
     pub playing_album: Option<Album>,
     pub playing_playlist: Option<String>,
+    /// The album or playlist just started, until the sidebar has followed it.
+    pub started_collection: Option<(home::Kind, String)>,
     pub login: Login,
     pub connecting: bool,
     pub connected: bool,
@@ -424,6 +426,7 @@ impl App {
             listening_session: Default::default(),
             playing_album: None,
             playing_playlist: None,
+            started_collection: None,
             login: Login {
                 server: preferences.server.clone(),
                 username: preferences.username.clone(),
@@ -878,6 +881,7 @@ impl App {
         self.playing_playlist = None;
         if let Some(album) = album {
             self.remember_home_album(&album);
+            self.started_collection = Some((home::Kind::Album, album.id.clone()));
             let uri = format!("navidrome:album:{}", presentation::encode(&album.id));
             self.playing_album = Some(album);
             self.presentation.recent_contexts.retain(|old| old != &uri);

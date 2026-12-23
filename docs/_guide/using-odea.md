@@ -33,6 +33,8 @@ Album pages use comfortable rows when the artwork style is selected.
 
 - The Library shelf remembers a separate sort order per mode. **All** starts in
   name order. **Recently added** applies only to albums.
+- Playing an album or playlist scrolls the shelf to it. In **Recently played** order it
+  moves to the top.
 - In **Discover → Albums**, choose **Year range** for inclusive dates,
   **Frequently played** or **Recently played on server** for account history,
   or **Random selection** for up to 60 albums until refresh or sign-out.

@@ -350,7 +350,9 @@ impl App {
         else {
             return;
         };
-        if let Some(entry) = Entry::new(Kind::Playlist, &id, name, "", cover_art.as_deref())
+        let entry = Entry::new(Kind::Playlist, &id, name, "", cover_art.as_deref());
+        self.started_collection = Some((Kind::Playlist, id));
+        if let Some(entry) = entry
             && self.preferences.home_history.push(entry.at(now()))
         {
             self.recency_revision = self.recency_revision.wrapping_add(1);

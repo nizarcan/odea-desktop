@@ -281,6 +281,76 @@ fn library_sort_controls_fit_narrow_and_normal_sidebars() {
 }
 
 #[test]
+fn sidebar_follows_a_played_album_missing_from_the_loaded_pages() {
+    use crate::settings::{LibraryShelf, LibrarySort};
+    for grid in [false, true] {
+        for (sort, first) in [
+            (LibrarySort::RecentlyPlayed, true),
+            (LibrarySort::Name, false),
+        ] {
+            let mut rt = runtime("home", "restored");
+            rt.poll = Some(super::poll);
+            rt.update(|s, _| {
+                let sample = s.app.albums[0].clone();
+                s.app.albums = (0..60)
+                    .map(|i| crate::navidrome::api::Album {
+                        id: format!("loaded-{i:02}"),
+                        name: format!("Loaded {i:02}"),
+                        ..sample.clone()
+                    })
+                    .collect();
+                s.app.albums_revision += 1;
+                s.app.preferences.home_history = Default::default();
+                s.app.recency_revision += 1;
+                let settings = &mut s.app.presentation.settings;
+                settings.sidebar_grid = grid;
+                settings.library_sort.insert(LibraryShelf::Albums, sort);
+            });
+            rt.frame(0.);
+            settle(&mut rt);
+            let visible = |rt: &Runtime<State>, key: &str| {
+                let elements = rt.elements();
+                let rect = |key: &str| {
+                    elements
+                        .iter()
+                        .find(|e| e.key.as_deref() == Some(key))
+                        .map(|e| e.rect)
+                };
+                let [_, top, _, height] = rect("sidebar-albums").unwrap();
+                rect(key).is_some_and(|[_, y, _, h]| y >= top - 0.5 && y + h <= top + height + 0.5)
+            };
+            if first {
+                rt.update(|_, tx| tx.scroll_to_y("sidebar-albums", 1_000.));
+                rt.frame(0.);
+                settle(&mut rt);
+                assert!(!visible(&rt, "library-album-loaded-00"));
+            }
+            rt.update(|s, _| {
+                let mut album = s.app.albums[0].clone();
+                album.id = "far".into();
+                album.name = "Zenith".into();
+                s.app.album = Some(album);
+                s.app.apply(super::super::Action::Play(0));
+            });
+            rt.frame(0.);
+            settle(&mut rt);
+            assert!(visible(&rt, "library-album-far"), "{sort:?}, grid {grid}");
+            assert_eq!(visible(&rt, "library-album-loaded-00"), first);
+
+            // Following happens once; the list then stays where the user puts it.
+            let away = if first { 1_000. } else { 0. };
+            rt.update(|_, tx| tx.scroll_to_y("sidebar-albums", away));
+            rt.frame(0.);
+            settle(&mut rt);
+            rt.update(|s, _| s.app.apply(super::super::Action::Pause(true)));
+            rt.frame(0.);
+            settle(&mut rt);
+            assert!(!visible(&rt, "library-album-far"));
+        }
+    }
+}
+
+#[test]
 fn library_content_cycles_by_click_and_keyboard_without_changing_page_or_search() {
     use crate::settings::LibraryContent;
     let click = rune::accesskit::Action::Click;
@@ -1992,6 +2062,8 @@ fn autoplay_controls_clear_suggestions_and_cancel_pending_reads_in_both_layouts(
             rt.frame(0.);
             rt.settle_all();
             assert!(rt.state.app.autoplay.loading());
+            click_label(&mut rt, "Next", 0);
+            assert!(rt.state.app.playback_loading());
             assert!(rt.accessibility_action(
                 "queue-clear-autoplay",
                 rune::accesskit::Action::Click,
@@ -1999,6 +2071,7 @@ fn autoplay_controls_clear_suggestions_and_cancel_pending_reads_in_both_layouts(
             ));
             rt.frame(0.);
             assert!(!rt.state.app.autoplay.loading());
+            assert!(!rt.state.app.playback_loading());
             assert!(rt.state.app.transport.paused);
         }
     }

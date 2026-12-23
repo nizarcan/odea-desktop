@@ -977,6 +977,20 @@ impl State {
         tx.instant();
     }
 
+    fn follow_started_collection(&mut self, tx: &mut Tx) -> bool {
+        let Some((kind, id)) = self.app.started_collection.take() else {
+            return false;
+        };
+        match views::library_shelf::row_of(self, kind, &id) {
+            Some((0, _)) => tx.scroll_to_y("sidebar-albums", 0.),
+            Some((_, key)) => {
+                tx.scroll_center_unless_visible_in_instant("sidebar-albums", key);
+            }
+            None => {}
+        }
+        true
+    }
+
     fn page_loading(&self) -> bool {
         let app = &self.app;
         match app.presentation.page() {
@@ -1122,6 +1136,7 @@ fn poll(s: &mut State, _time: f64, tx: &mut Tx) -> bool {
             tx.scroll_to_y("page", y);
         }
     }
+    changed |= s.follow_started_collection(tx);
     // Lyric highlighting does not change browsing rows or their sort order.
     changed |= s.poll_lyrics_view(tx);
     changed |= s.poll_lyric_share();

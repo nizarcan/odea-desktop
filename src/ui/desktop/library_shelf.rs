@@ -19,7 +19,7 @@ struct CacheKey {
     playlists_len: usize,
     playlists_ptr: usize,
     recency_rev: u64,
-    recency_len: usize,
+    recency_len: [usize; 2],
 }
 
 #[derive(Default)]
@@ -27,6 +27,8 @@ pub(crate) struct Cache {
     key: Option<CacheKey>,
     entries: Rc<Vec<Entry>>,
     generation: u64,
+    /// Columns last painted; the sidebar's width depends on the window.
+    columns: usize,
 }
 
 impl Cache {
@@ -42,20 +44,10 @@ impl Cache {
         let playlists = app.presentation.navidrome_playlists.list.get();
         let (playlists_len, playlists_ptr) =
             playlists.map_or((0, 0), |list| (list.len(), list.as_ptr() as usize));
-        let recency_len = if sort == LibrarySort::RecentlyPlayed {
-            if content == LibraryContent::Albums {
-                app.presentation.recent_contexts.len()
-            } else {
-                app.preferences.home_history.collections.len()
-            }
-        } else {
-            0
-        };
-        let recency_rev = if sort == LibrarySort::RecentlyPlayed {
-            app.recency_revision
-        } else {
-            0
-        };
+        let recency_len = [
+            app.presentation.recent_contexts.len(),
+            app.preferences.home_history.collections.len(),
+        ];
         let hit = self.key.as_ref().is_some_and(|key| {
             key.session == app.session
                 && key.content == content
@@ -67,7 +59,7 @@ impl Cache {
                 && key.playlists_rev == app.playlists_revision
                 && key.playlists_len == playlists_len
                 && key.playlists_ptr == playlists_ptr
-                && key.recency_rev == recency_rev
+                && key.recency_rev == app.recency_revision
                 && key.recency_len == recency_len
         });
         if hit {
@@ -87,7 +79,7 @@ impl Cache {
             playlists_rev: app.playlists_revision,
             playlists_len,
             playlists_ptr,
-            recency_rev,
+            recency_rev: app.recency_revision,
             recency_len,
         });
         (self.entries.clone(), self.generation)
@@ -115,6 +107,8 @@ pub(super) fn selected_sort(app: &navidrome::App) -> LibrarySort {
 #[derive(Clone, Copy)]
 enum Entry {
     Album(usize),
+    /// A played album outside the loaded album pages, drawn from the play history.
+    Played(usize),
     Playlist(usize),
 }
 
@@ -137,6 +131,16 @@ impl Entry {
                     name: &album.name,
                     artist: Some(&album.artist),
                     cover: album.cover_art.as_deref(),
+                }
+            }
+            Self::Played(index) => {
+                let album = &app.preferences.home_history.collections[index];
+                Item {
+                    kind: Kind::Album,
+                    id: &album.id,
+                    name: &album.name,
+                    artist: Some(&album.by),
+                    cover: album.cover.as_deref(),
                 }
             }
             Self::Playlist(index) => {
@@ -173,6 +177,28 @@ impl Item<'_> {
     }
 }
 
+fn played_outside_loaded_pages(app: &navidrome::App) -> Vec<usize> {
+    // Outside the recency order these rows would jump once the first page arrives.
+    if app.albums.is_empty() && selected_sort(app) != LibrarySort::RecentlyPlayed {
+        return Vec::new();
+    }
+    let mut played: HashMap<_, _> = app
+        .preferences
+        .home_history
+        .collections
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.kind == Kind::Album)
+        .map(|(index, entry)| (entry.id.as_str(), index))
+        .collect();
+    for album in &app.albums {
+        played.remove(album.id.as_str());
+    }
+    let mut played: Vec<_> = played.into_values().collect();
+    played.sort_unstable();
+    played
+}
+
 fn entries(app: &navidrome::App, filter: &str) -> Vec<Entry> {
     let content = app.presentation.settings.library_content;
     let album_count = if content == LibraryContent::Playlists {
@@ -189,7 +215,14 @@ fn entries(app: &navidrome::App, filter: &str) -> Vec<Entry> {
             .get()
             .map_or(0, Vec::len)
     };
-    let albums = (0..album_count).map(Entry::Album);
+    let played = if content == LibraryContent::Playlists {
+        Vec::new()
+    } else {
+        played_outside_loaded_pages(app)
+    };
+    let albums = (0..album_count)
+        .map(Entry::Album)
+        .chain(played.into_iter().map(Entry::Played));
     let playlists = (0..playlist_count).map(Entry::Playlist);
     let mut entries: Vec<_> = albums
         .chain(playlists)
@@ -246,6 +279,23 @@ fn entries(app: &navidrome::App, filter: &str) -> Vec<Entry> {
     entries
 }
 
+/// The shelf row holding a collection, with the key of that row.
+pub(crate) fn row_of(s: &State, kind: Kind, id: &str) -> Option<(usize, String)> {
+    let app = &s.app;
+    let mut cache = s.library_shelf.borrow_mut();
+    let columns = cache.columns.max(1);
+    let (order, _) = cache.entries(app, &s.library_filter.text);
+    let row = order.iter().position(|entry| {
+        let item = entry.item(app);
+        item.kind == kind && item.id == id
+    })? / columns;
+    Some((row, row_key(order[row * columns].item(app))))
+}
+
+fn row_key(item: Item<'_>) -> String {
+    format!("shelf-{}", item.key())
+}
+
 pub(super) fn list(v: &Paint<'_>, width: f32) -> El {
     let app = &v.s.app;
     let grid = app.presentation.settings.sidebar_grid;
@@ -261,10 +311,11 @@ pub(super) fn list(v: &Paint<'_>, width: f32) -> El {
     };
     let edge = (layout.card_width - 14.).max(1.);
     let (p, scale, zoom) = (v.p, v.scale, v.zoom);
-    let (order, shelf_version) =
-        v.s.library_shelf
-            .borrow_mut()
-            .entries(app, &v.s.library_filter.text);
+    let (order, shelf_version) = {
+        let mut cache = v.s.library_shelf.borrow_mut();
+        cache.columns = columns;
+        cache.entries(app, &v.s.library_filter.text)
+    };
     let keys = order.clone();
     let mut list = col()
         .key("sidebar-albums")
@@ -307,9 +358,7 @@ pub(super) fn list(v: &Paint<'_>, width: f32) -> El {
             .virtual_rows(
                 order.len().div_ceil(columns),
                 height,
-                move |s: &State, i| {
-                    Cow::Owned(format!("shelf-{}", keys[i * columns].item(&s.app).key()))
-                },
+                move |s: &State, i| Cow::Owned(row_key(keys[i * columns].item(&s.app))),
                 move |s: &State, r| {
                     let v = Paint {
                         s,
@@ -477,5 +526,54 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["a1", "a2"]
         );
+    }
+
+    #[test]
+    fn played_albums_outside_the_loaded_pages_join_every_album_order() {
+        let mut app = demo_app();
+        app.preferences.home_history = Default::default();
+        app.presentation.settings.library_content = LibraryContent::Albums;
+        let ids = |cache: &mut Cache, app: &navidrome::App| {
+            let (order, _) = cache.entries(app, "");
+            order
+                .iter()
+                .map(|entry| entry.item(app).id.to_owned())
+                .collect::<Vec<_>>()
+        };
+        let mut cache = Cache::default();
+        let mut sort = |app: &mut navidrome::App, sort| {
+            app.presentation
+                .settings
+                .library_sort
+                .insert(LibraryShelf::Albums, sort);
+            ids(&mut cache, app)
+        };
+        assert_eq!(sort(&mut app, LibrarySort::Library), ["a1", "a2"]);
+
+        let far = Album {
+            id: "far".into(),
+            name: "Azure".into(),
+            artist: "Artist Three".into(),
+            ..Default::default()
+        };
+        app.play_album_songs(Some(far.clone()), vec![Default::default()], 0);
+        assert_eq!(sort(&mut app, LibrarySort::Library), ["a1", "a2", "far"]);
+        assert_eq!(sort(&mut app, LibrarySort::Name), ["a2", "far", "a1"]);
+        assert_eq!(
+            sort(&mut app, LibrarySort::RecentlyPlayed),
+            ["far", "a1", "a2"]
+        );
+
+        // Its page arriving must not list it twice.
+        app.albums.push(far);
+        app.albums_revision += 1;
+        assert_eq!(
+            sort(&mut app, LibrarySort::RecentlyPlayed),
+            ["far", "a1", "a2"]
+        );
+        app.albums.clear();
+        app.albums_revision += 1;
+        assert_eq!(sort(&mut app, LibrarySort::RecentlyPlayed), ["far"]);
+        assert!(sort(&mut app, LibrarySort::Library).is_empty());
     }
 }

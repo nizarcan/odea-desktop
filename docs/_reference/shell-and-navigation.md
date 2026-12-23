@@ -35,6 +35,8 @@ The application shell stays fixed while pages change. Navigation preserves playb
 - Cycling retains the search term, returns the shelf to the top and leaves the main page and playback alone. The choice persists across restarts. Keep the selected sort's full accessible name when text truncates.
 - All is one combined virtual list or grid, initially ordered by name. Each mode remembers its own order.
 - Name and recent-listening order work for both collection types; Recently added is album-only.
+- A played album has a row even when its page of the library is not loaded. The row comes from the play history: first in Recently played, in place by name, otherwise after the loaded albums.
+- Starting an album or playlist scrolls the shelf to its row once: to the top in Recently played, and only when the row is out of view in other orders. Later songs, account history and server refreshes do not move the shelf.
 - Use the existing album row and artwork treatment for playlists with a Playlist subtitle.
 - Type and ID together identify each entry; matching names or IDs never merge different collections.
 - Playlist loading, empty and failed refresh use shared inline feedback; cached rows stay usable, including during a failed refresh. Loading shows only while the shelf has no rows; a refresh behind existing rows is silent.
