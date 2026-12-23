@@ -138,6 +138,13 @@ impl<T> Loadable<T> {
         }
     }
 
+    pub fn loaded(self) -> Option<T> {
+        match self {
+            Loadable::Loaded(value) => Some(value),
+            _ => None,
+        }
+    }
+
     pub fn is_loading(&self) -> bool {
         matches!(self, Loadable::Loading)
     }

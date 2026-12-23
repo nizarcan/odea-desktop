@@ -999,13 +999,16 @@ impl State {
                 .current()
                 .is_some_and(|list| list.loading && !list.loaded),
             Page::Albums => app.list_loading,
-            Page::Album(_) => app.album_loading,
+            Page::Album(_) => {
+                app.album_loading && app.album.as_ref().is_none_or(|a| a.song.is_empty())
+            }
             Page::Playlist(_) | Page::Artist(_) => matches!(
                 app.presentation.navidrome_search.collection,
                 crate::model::Loadable::Loading
             ),
             Page::FavoriteGroup(_) | Page::LikedSongs => {
-                app.presentation.navidrome_favorites.loading
+                let favorites = &app.presentation.navidrome_favorites;
+                favorites.loading && !favorites.ready
             }
             _ => false,
         }

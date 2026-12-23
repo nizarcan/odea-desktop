@@ -13,6 +13,15 @@ const VARIOUS_ARTISTS: &str = "Various Artists";
 pub struct State {
     pub error: Option<String>,
     request: u64,
+    loading: bool,
+    pub(super) age: super::fresh::Age,
+}
+
+impl State {
+    /// The last answer still holds, or a newer one is on its way.
+    pub(super) fn current(&self) -> bool {
+        self.loading || self.age.fresh()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -191,7 +200,9 @@ impl App {
         if self.offline() {
             return;
         }
+        self.home.age = Default::default();
         if let Some(client) = &self.client {
+            self.home.loading = true;
             self.backend
                 .send(crate::navidrome::backend::Request::RecentAlbums {
                     session: self.session,
@@ -210,8 +221,12 @@ impl App {
         if session != self.session || request != self.home.request {
             return;
         }
+        self.home.loading = false;
         let albums = match result {
-            Ok(albums) => albums,
+            Ok(albums) => {
+                self.home.age = super::fresh::Age::now();
+                albums
+            }
             Err(error) => {
                 self.home.error = Some(error);
                 return;

@@ -53,10 +53,12 @@ pub struct State {
     pub list: Loadable<Vec<NamedItem>>,
     /// The last server list before ownership filtering. `list` is what views show.
     all: Option<Vec<Playlist>>,
+    pub(super) age: super::fresh::Age,
     pub refreshing: bool,
     pub error: Option<String>,
     request: u64,
     pub destinations: Loadable<Vec<Playlist>>,
+    destinations_loading: bool,
     pub selected: HashSet<String>,
     pub songs: Vec<Song>,
     pub jobs: Vec<Job>,
@@ -166,14 +168,28 @@ impl App {
                 state.songs = songs;
                 state.selected.clear();
                 self.presentation.dialog = Some(Dialog::Playlists);
+                let owner = self.playlist_owner_filter();
+                let state = &mut self.presentation.navidrome_playlists;
+                if let Some(all) = &state.all {
+                    state.destinations =
+                        Loadable::Loaded(all.iter().filter(|p| owner.shows(p)).cloned().collect());
+                    let fresh = state.age.fresh();
+                    self.apply_playlist_overlays();
+                    if fresh {
+                        return;
+                    }
+                }
                 self.playlist_action(Action::LoadDestinations);
             }
             Action::LoadDestinations => {
                 let state = &mut self.presentation.navidrome_playlists;
-                if state.destinations.is_loading() {
+                if state.destinations_loading {
                     return;
                 }
-                state.destinations = Loadable::Loading;
+                state.destinations_loading = self.client.is_some();
+                if state.destinations.get().is_none() {
+                    state.destinations = Loadable::Loading;
+                }
                 if let Some(client) = &self.client {
                     self.backend.send(Request::PlaylistDestinations {
                         session: self.session,
@@ -407,7 +423,7 @@ impl App {
         }
         if Instant::now() >= when {
             self.presentation.navidrome_playlists.readback = None;
-            self.fetch_collection(&page);
+            self.fetch_collection(&page, true);
         } else {
             host.repaint_after(when.saturating_duration_since(Instant::now()));
         }
@@ -475,6 +491,7 @@ impl App {
         self.cancel_playlists();
         let state = &mut self.presentation.navidrome_playlists;
         state.error = None;
+        state.age = Default::default();
         state.refreshing = true;
         if state.list.get().is_none() {
             state.list = Loadable::Loading;
@@ -493,6 +510,23 @@ impl App {
         }
     }
 
+    /// Every reader shares one full list, whichever of them asked for it.
+    fn received_playlists(&mut self, all: Vec<Playlist>) {
+        let owner = self.playlist_owner_filter();
+        let state = &mut self.presentation.navidrome_playlists;
+        state.overlays.retain(|id, p| {
+            p.is_some()
+                || all.iter().any(|p| &p.id == id)
+                || state
+                    .jobs
+                    .iter()
+                    .any(|j| j.pending && j.task.edit.id() == Some(id))
+        });
+        state.list = Loadable::Loaded(owner.visible(&all));
+        state.all = Some(all);
+        state.age = super::fresh::Age::now();
+    }
+
     pub(super) fn playlists_event(&mut self, event: Event) {
         let browsing = self.playlist_library_visible();
         let owner = self.playlist_owner_filter();
@@ -506,29 +540,24 @@ impl App {
                 let state = &mut self.presentation.navidrome_playlists;
                 state.refreshing = false;
                 state.error = result.as_ref().err().cloned();
-                if let Ok(list) = &result {
-                    state.overlays.retain(|id, p| {
-                        p.is_some()
-                            || list.iter().any(|p| &p.id == id)
-                            || state
-                                .jobs
-                                .iter()
-                                .any(|j| j.pending && j.task.edit.id() == Some(id))
-                    });
-                }
-                state
-                    .list
-                    .refresh(result.as_deref().map(|all| owner.visible(all)));
-                if let Ok(all) = result {
-                    state.all = Some(all);
+                match result {
+                    Ok(all) => self.received_playlists(all),
+                    Err(error) => state.list.refresh(Err(error)),
                 }
                 self.playlists_revision = self.playlists_revision.wrapping_add(1);
             }
             Event::PlaylistDestinations { session, result } if session == self.session => {
-                state.destinations = Loadable::from_result(result.map(|mut all| {
-                    all.retain(|p| owner.shows(p));
-                    all
-                }));
+                state.destinations_loading = false;
+                match result {
+                    Ok(all) => {
+                        state.destinations = Loadable::Loaded(
+                            all.iter().filter(|p| owner.shows(p)).cloned().collect(),
+                        );
+                        self.received_playlists(all);
+                        self.playlists_revision = self.playlists_revision.wrapping_add(1);
+                    }
+                    Err(error) => state.destinations.refresh(Err(error)),
+                }
             }
             Event::PlaylistEdited {
                 session,
@@ -547,6 +576,18 @@ impl App {
                 j.error = result.as_ref().err().cloned();
                 if result.is_ok() {
                     j.task.release_data();
+                }
+                if j.task.sent {
+                    // The server's copy has changed, or may have.
+                    state.age = Default::default();
+                    if let Some(id) = j.task.edit.id() {
+                        let page = Page::Playlist(super::encode(id));
+                        self.pages.remove(&page);
+                        let search = &mut self.presentation.navidrome_search;
+                        if search.collection_page.as_ref() == Some(&page) {
+                            search.collection_age = Default::default();
+                        }
+                    }
                 }
                 match result {
                     Ok(Outcome::Saved(p)) => {
@@ -682,7 +723,7 @@ impl App {
             && let Page::Playlist(id) = &page
             && super::decode(id).is_some_and(|id| !self.pending_playlist(&id))
         {
-            self.fetch_collection(&page);
+            self.fetch_collection(&page, true);
         }
         self.schedule_playlist_readback();
     }

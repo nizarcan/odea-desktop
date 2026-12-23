@@ -24,7 +24,7 @@ Listening statistics are read-only.
 
 ## Favorites
 
-- After sign-in, opening Favorites or a manual refresh calls `getStarred2` for starred songs, albums and artists. The overview and full
+- After sign-in, opening Favorites without a [fresh](library-requests.md#page-freshness) list or a manual refresh calls `getStarred2` for starred songs, albums and artists. The overview and full
   grids share one membership set, and visible cards load `coverArt` through the same artwork cache as Albums.
 - Choosing star or unstar updates views immediately and queues an account-scoped journal job; one sync job runs at a time, so an
   item has at most one write in flight. The parameter is `id` for a song, `albumId` for an album and `artistId` for an artist; the sync worker

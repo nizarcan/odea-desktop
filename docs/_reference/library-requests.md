@@ -1,11 +1,26 @@
 ---
 title: Library requests
 parent: How Odea connects
-description: Paged library reads, discovery orders, search, playlist lists, artist pages and Home lookups.
+description: Page freshness, paged library reads, discovery orders, search, playlist lists, artist pages and Home lookups.
 nav_order: 22
 ---
 
 Library reads share request slots and a navigation cancellation group. Paged queries share a cache and reject stale responses.
+
+## Page freshness
+
+| Opening a page | Request |
+| --- | --- |
+| Answered in the last 5 minutes | none |
+| Answered earlier this session | the held page shows at once and refreshes behind |
+| Never answered, or the last read failed | the page loads |
+| Refresh, Reload or Retry | always |
+
+- This covers Home's recent plays, Favorites, the playlist list (including **Add to playlist**), and playlist, artist and album pages.
+- The 64 most recently left playlist, artist and album pages stay in memory. Signing out or reconnecting drops them.
+- A failed refresh keeps the held page, and the next visit asks again. A playlist or artist deleted on the server is reported as unavailable.
+- A playlist edit sent from Odea expires that playlist and the playlist list.
+- A biography, similar artists and appearances last the session unless the page is reloaded.
 
 ## Albums, songs, genres and artists
 
@@ -41,11 +56,11 @@ Library reads share request slots and a navigation cancellation group. Paged que
   **Show only my playlists** filters the page, Home, the shelf, search matches and Add to playlists by `owner`. Playlists without an owner stay
   visible. The full list stays in memory, so changing the setting needs no request. If the role read fails, all playlists are shown and the
   next playlist read tries again.
-- Home and the visible Library shelf in Playlists or All mode share this list and its cancellation group. Navigating between consumers retains
+- Home, **Add to playlist** and the visible Library shelf in Playlists or All mode share this list and its cancellation group. Navigating between consumers retains
   the request; leaving the last consumer cancels it and rejects late results. Cycling to Albums or hiding the sidebar cancels only when neither
   Home nor Playlists still needs it.
 - The shelf uses the same optimistic playlist overlays as the page, so pending creations and deletions cannot flicker back to stale server state.
-  Switching modes reuses cached rows immediately and requests a refresh only when the list gains a consumer. Search filters that shared list
+  Switching modes reuses cached rows immediately and requests a refresh only when the list gains a consumer and is no longer fresh. Search filters that shared list
   locally.
 
 ## Artist pages
@@ -62,7 +77,7 @@ Library reads share request slots and a navigation cancellation group. Paged que
 
 ## Home history and artist covers
 
-- Opening Home, signing in on Home and reloading Home read one `getAlbumList2(type=recent)` page of 60 albums. Its `played` times merge with local plays, keeping the
+- Opening Home without a [fresh](#page-freshness) answer, signing in on Home and reloading Home read one `getAlbumList2(type=recent)` page of 60 albums. Its `played` times merge with local plays, keeping the
   newer time for each item. Albums without `played` follow the dated ones in server order. A failed read keeps the saved history.
 - OpenSubsonic has no recent-artists list, so server-side artists are the album artists of those albums. **Various Artists** is skipped. Local plays
   record the performers of each song.

@@ -80,6 +80,7 @@ pub struct State {
     pub loading: bool,
     pub error: Option<String>,
     request: u64,
+    pub(super) age: super::fresh::Age,
     verify_at: Option<Instant>,
     backoff: u32,
 }
@@ -175,6 +176,7 @@ impl State {
     pub(super) fn restore(&mut self, list: Catalogue) {
         if !self.ready {
             self.received(self.request, Ok(list));
+            self.age = Default::default();
         }
     }
     pub(super) fn hold(&mut self, item: Item, desired: bool, pending: bool) {
@@ -304,6 +306,7 @@ impl State {
             }
         };
         self.ready = true;
+        self.age = super::fresh::Age::now();
         self.revision = self.revision.wrapping_add(1);
         self.error = None;
         self.members = list
@@ -569,6 +572,7 @@ impl App {
         if let Some(client) = &self.client {
             state.request += 1;
             state.loading = true;
+            state.age = Default::default();
             state.error = None;
             self.backend.send(Request::Favorites {
                 session: self.session,

@@ -10,6 +10,7 @@ pub mod autoplay;
 pub mod browse;
 pub mod downloads;
 pub mod favorites;
+mod fresh;
 mod gapless;
 pub mod home;
 #[doc(hidden)]
@@ -294,6 +295,9 @@ pub struct App {
     pub session: u64,
     pub list_request: u64,
     album_request: u64,
+    album_asked: String,
+    album_age: fresh::Age,
+    pages: fresh::Pages,
     pub eq: crate::eq::SharedEq,
     pub tap: Arc<crate::vis::AudioTap>,
     dirs: crate::paths::AppDirs,
@@ -474,6 +478,9 @@ impl App {
             session: 0,
             list_request: 0,
             album_request: 0,
+            album_asked: String::new(),
+            album_age: Default::default(),
+            pages: Default::default(),
             eq,
             tap,
             dirs,
@@ -526,7 +533,7 @@ impl App {
                     return;
                 }
                 self.session = self.session.wrapping_add(1);
-                self.backend.send(Request::Cancel);
+                self.cancel_reads();
                 self.connecting = true;
                 self.error = None;
                 self.backend.send(Request::Login {
@@ -539,7 +546,7 @@ impl App {
             }
             Action::Cancel => {
                 self.session = self.session.wrapping_add(1);
-                self.backend.send(Request::Cancel);
+                self.cancel_reads();
                 self.connecting = false;
                 self.restoring_login = false;
             }
@@ -577,6 +584,8 @@ impl App {
                 self.albums_revision = self.albums_revision.wrapping_add(1);
                 self.playlists_revision = self.playlists_revision.wrapping_add(1);
                 self.album = None;
+                self.album_age = Default::default();
+                self.pages = Default::default();
                 self.requested_covers.clear();
                 self.presentation.accents.clear();
                 self.home = Default::default();
@@ -606,23 +615,7 @@ impl App {
                     self.fetch_albums(self.albums.len());
                 }
             }
-            Action::Open(id) => {
-                self.album_request += 1;
-                self.album_loading = true;
-                self.error = None;
-                self.album = self.albums.iter().find(|album| album.id == id).cloned();
-                if let Some(client) = &self.client {
-                    self.backend.send(Request::Album {
-                        session: self.session,
-                        request: self.album_request,
-                        client: client.clone(),
-                        id,
-                    });
-                }
-                if self.demo {
-                    self.album_loading = false;
-                }
-            }
+            Action::Open(id) => self.open_album(id, false),
             Action::Back => {
                 self.album = None;
                 self.album_loading = false;
@@ -631,7 +624,7 @@ impl App {
             }
             Action::Retry => {
                 if let Some(album) = &self.album {
-                    self.apply(Action::Open(album.id.clone()));
+                    self.open_album(album.id.clone(), true);
                 } else {
                     self.fetch_albums(self.albums.len());
                 }
@@ -767,6 +760,54 @@ impl App {
         self.prepare_next();
     }
 
+    /// Forget what is on its way too, or the next visit would wait for it.
+    fn cancel_reads(&mut self) {
+        self.backend.send(Request::Cancel);
+        self.album_asked.clear();
+        self.home = Default::default();
+    }
+
+    /// Show the held album at once. `ask` requests it again even when it is still fresh.
+    fn open_album(&mut self, id: String, ask: bool) {
+        self.error = None;
+        if !ask && self.album_loading && self.album_asked == id {
+            return;
+        }
+        if self.album.as_ref().is_none_or(|album| album.id != id) {
+            if let Some(album) = self.album.take().filter(|_| self.album_age.known()) {
+                self.pages.put(
+                    crate::model::Page::Album(encode(&album.id)),
+                    self.album_age,
+                    fresh::Held::Album(album),
+                );
+            }
+            (self.album_age, self.album) =
+                match self.pages.take(&crate::model::Page::Album(encode(&id))) {
+                    Some((age, fresh::Held::Album(album))) => (age, Some(album)),
+                    _ => (
+                        Default::default(),
+                        self.albums.iter().find(|album| album.id == id).cloned(),
+                    ),
+                };
+        }
+        self.album_request += 1;
+        self.album_loading = false;
+        if !ask && self.album_age.fresh() {
+            self.pending_play = None;
+            return;
+        }
+        self.album_loading = !self.demo || self.client.is_some();
+        if let Some(client) = &self.client {
+            self.backend.send(Request::Album {
+                session: self.session,
+                request: self.album_request,
+                client: client.clone(),
+                id: id.clone(),
+            });
+        }
+        self.album_asked = id;
+    }
+
     /// Covers already in memory stay visible.
     pub fn clear_saved_covers(&self) {
         self.backend.send(Request::ClearCovers);
@@ -813,6 +854,9 @@ impl App {
         self.requested_covers.clear();
         self.presentation.accents.clear();
         self.home = Default::default();
+        self.album_age = Default::default();
+        self.pages = Default::default();
+        self.presentation.navidrome_search.collection_age = Default::default();
         self.home_artist_covers.clear();
         self.reset_autoplay();
         self.browse = Default::default();
@@ -1081,10 +1125,13 @@ impl App {
                         Ok(album) => {
                             let play = self.pending_play.take().filter(|(id, _)| *id == album.id);
                             self.album = Some(album);
+                            self.album_age = fresh::Age::now();
                             if let Some((_, index)) = play {
                                 self.apply(Action::Play(index));
                             }
                         }
+                        // A held album stays usable and is asked for again on the next visit.
+                        Err(_) if self.album_age.known() => {}
                         Err(error) => self.error = Some(error),
                     }
                 }

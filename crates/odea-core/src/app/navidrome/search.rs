@@ -1,10 +1,10 @@
 //! Search state shared with the native view. Each result index belongs to one
 //! group so the arrival of the other response cannot move the user's selection.
-use super::{App, Duration, Instant};
+use super::{App, Duration, Instant, fresh::Held};
 use crate::model::{Loadable, Page};
 use crate::navidrome::api::{
     Album, ArtistCredits, ArtistInfo, Catalogue, Collection, CollectionKind, CoverSize, NamedItem,
-    SearchPart,
+    RequestError, SearchPart,
 };
 use crate::navidrome::backend::{Event, Request};
 
@@ -42,6 +42,9 @@ pub struct State {
     pub(super) session: u64,
     pub(super) collection_page: Option<Page>,
     collection_request: u64,
+    pub(super) collection_age: super::fresh::Age,
+    /// The listener asked for this page again, so a failure must be told.
+    pub(super) asked: bool,
     pub(super) play_on_load: Option<Page>,
 }
 
@@ -209,9 +212,28 @@ impl App {
                 request,
                 result,
             } if session == self.session && request == state.collection_request => {
-                state.collection = Loadable::from_result(result);
-                self.reconcile_playlist_view();
-                self.load_artist_details();
+                let asked = std::mem::take(&mut state.asked);
+                if result.is_ok() {
+                    state.collection_age = super::fresh::Age::now();
+                }
+                match result {
+                    // The held rows stay and are asked for again on the next visit.
+                    Err(error)
+                        if state.collection.get().is_some()
+                            && error != RequestError::Missing.to_string() =>
+                    {
+                        if asked {
+                            self.presentation.toast_error(error);
+                        }
+                        self.reconcile_playlist_view();
+                    }
+                    result => {
+                        state.collection = Loadable::from_result(result);
+                        self.reconcile_playlist_view();
+                        self.split_artist_releases();
+                        self.load_artist_details(asked);
+                    }
+                }
                 self.play_requested_playlist();
             }
             Event::ArtistInfo {
@@ -219,14 +241,14 @@ impl App {
                 request,
                 result,
             } if session == self.session && request == state.collection_request => {
-                state.artist_info = Loadable::from_result(result);
+                state.artist_info.refresh(result);
             }
             Event::Appearances {
                 session,
                 request,
                 result,
             } if session == self.session && request == state.collection_request => {
-                state.appearances = Loadable::from_result(result.map(|mut albums| {
+                state.appearances.refresh(result.map(|mut albums| {
                     newest_first(&mut albums);
                     albums
                 }));
@@ -359,18 +381,33 @@ impl App {
         }
     }
 
-    pub(super) fn fetch_collection(&mut self, page: &Page) {
+    /// Show the held page at once. `ask` requests it again even when it is still fresh.
+    pub(super) fn fetch_collection(&mut self, page: &Page, ask: bool) {
         let state = &mut self.presentation.navidrome_search;
         if state.play_on_load.as_ref() != Some(page) {
             state.play_on_load = None;
         }
         self.backend.send(Request::CancelCollection);
         state.collection_request = state.collection_request.wrapping_add(1);
-        state.collection_page = None;
-        state.appearances = Loadable::NotLoaded;
-        state.artist_info = Loadable::NotLoaded;
-        state.artist_cover = None;
-        state.collection = Loadable::NotLoaded;
+        state.asked = false;
+        if state.collection_page.as_ref() != Some(page) {
+            let appearances = std::mem::take(&mut state.appearances);
+            let info = std::mem::take(&mut state.artist_info);
+            let age = std::mem::take(&mut state.collection_age);
+            state.artist_cover = None;
+            if let (Some(left), Loadable::Loaded(collection)) = (
+                state.collection_page.take(),
+                std::mem::take(&mut state.collection),
+            ) && age.known()
+            {
+                let held = Held::Collection {
+                    collection,
+                    appearances: appearances.loaded(),
+                    info: info.loaded(),
+                };
+                self.pages.put(left, age, held);
+            }
+        }
         let (kind, id) = match page {
             Page::Artist(id) => (CollectionKind::Artist, id),
             Page::Playlist(id) => (CollectionKind::Playlist, id),
@@ -379,10 +416,32 @@ impl App {
         let Some(id) = super::presentation::decode(id) else {
             return;
         };
+        if state.collection_page.is_none()
+            && let Some((
+                age,
+                Held::Collection {
+                    collection,
+                    appearances,
+                    info,
+                },
+            )) = self.pages.take(page)
+        {
+            state.collection_age = age;
+            state.collection = Loadable::Loaded(collection);
+            state.appearances = appearances.map_or(Loadable::NotLoaded, Loadable::Loaded);
+            state.artist_info = info.map_or(Loadable::NotLoaded, Loadable::Loaded);
+        }
         state.collection_page = Some(page.clone());
-        state.collection = Loadable::Loading;
+        if state.collection.get().is_none() {
+            state.collection = Loadable::Loading;
+        }
         self.apply_playlist_overlays();
         if self.pending_playlist(&id) {
+            return;
+        }
+        self.show_artist_cover();
+        if !ask && self.presentation.navidrome_search.collection_age.fresh() {
+            self.load_artist_details(false);
             return;
         }
         #[cfg(feature = "navidrome-demo")]
@@ -401,49 +460,72 @@ impl App {
         }
     }
 
-    fn load_artist_details(&mut self) {
+    fn show_artist_cover(&mut self) {
         let state = &mut self.presentation.navidrome_search;
-        let Some(Collection::Artist {
-            name,
-            albums,
-            cover_art,
-        }) = state.collection.get_mut()
-        else {
-            return;
-        };
-        let Some(Page::Artist(page_id)) = state.collection_page.as_ref() else {
-            return;
-        };
-        let Some(id) = super::presentation::decode(page_id) else {
-            return;
-        };
-        state.artist_cover = cover_art
-            .as_deref()
-            .filter(|id| !id.is_empty())
-            .map(|id| super::presentation::artwork_uri(self.session, id, CoverSize::Portrait));
+        if let Some(Collection::Artist { cover_art, .. }) = state.collection.get() {
+            state.artist_cover = cover_art
+                .as_deref()
+                .filter(|id| !id.is_empty())
+                .map(|id| super::presentation::artwork_uri(self.session, id, CoverSize::Portrait));
+        }
+    }
 
-        // With ArtistParticipations enabled Navidrome includes track credits in getArtist.
-        // Older responses without album-artist IDs still belong to the requested discography.
+    /// With ArtistParticipations enabled Navidrome includes track credits in getArtist.
+    /// Older responses without album-artist IDs still belong to the requested discography.
+    fn split_artist_releases(&mut self) {
+        self.show_artist_cover();
+        let state = &mut self.presentation.navidrome_search;
+        let Some(Collection::Artist { albums, .. }) = state.collection.get_mut() else {
+            return;
+        };
+        let Some(id) = state.collection_page.as_ref().and_then(artist_id) else {
+            return;
+        };
         let (mut features, mut own): (Vec<_>, Vec<_>) = std::mem::take(albums)
             .into_iter()
             .partition(|album: &Album| album.credits.has_ids() && !album.credits.contains_id(&id));
         newest_first(&mut own);
         newest_first(&mut features);
         *albums = own;
-        state.appearances = Loadable::Loaded(features);
-        if let Some(client) = &self.client {
-            if state.appearances.get().is_some_and(Vec::is_empty) && !name.trim().is_empty() {
+        if !features.is_empty() || self.client.is_none() {
+            state.appearances = Loadable::Loaded(features);
+        } else if let Some(held) = state.appearances.get_mut() {
+            held.retain(|album| !albums.iter().any(|own| own.id == album.id));
+        }
+    }
+
+    /// Appearances and biography change rarely: one answer lasts the session unless `ask`.
+    fn load_artist_details(&mut self, ask: bool) {
+        let state = &mut self.presentation.navidrome_search;
+        let Some(Collection::Artist { name, albums, .. }) = state.collection.get() else {
+            return;
+        };
+        let (Some(id), Some(client)) = (
+            state.collection_page.as_ref().and_then(artist_id),
+            &self.client,
+        ) else {
+            return;
+        };
+        let known = state.appearances.get();
+        if !name.trim().is_empty() && (known.is_none() || ask && known.is_some_and(Vec::is_empty)) {
+            self.backend.send(Request::Appearances {
+                session: self.session,
+                request: state.collection_request,
+                client: client.clone(),
+                id: id.clone(),
+                name: name.clone(),
+                discography: albums.iter().map(|album| album.id.clone()).collect(),
+            });
+            if known.is_none() {
                 state.appearances = Loadable::Loading;
-                self.backend.send(Request::Appearances {
-                    session: self.session,
-                    request: state.collection_request,
-                    client: client.clone(),
-                    id: id.clone(),
-                    name: name.clone(),
-                    discography: albums.iter().map(|album| album.id.clone()).collect(),
-                });
             }
-            state.artist_info = Loadable::Loading;
+        } else if known.is_none() {
+            state.appearances = Loadable::Loaded(Vec::new());
+        }
+        if ask || state.artist_info.get().is_none() {
+            if state.artist_info.get().is_none() {
+                state.artist_info = Loadable::Loading;
+            }
             self.backend.send(Request::ArtistInfo {
                 session: self.session,
                 request: state.collection_request,
@@ -451,6 +533,13 @@ impl App {
                 id,
             });
         }
+    }
+}
+
+fn artist_id(page: &Page) -> Option<String> {
+    match page {
+        Page::Artist(id) => super::presentation::decode(id),
+        _ => None,
     }
 }
 
@@ -550,13 +639,13 @@ impl App {
             },
         };
         self.presentation.navidrome_search.collection = Loadable::Loaded(collection);
-        self.load_artist_details();
+        self.split_artist_releases();
     }
 
     pub(super) fn populate_demo_artist(&mut self, id: &str, flags: &[&str]) {
         let page = Page::Artist(super::presentation::encode(id));
         self.presentation.history = vec![page.clone()];
-        self.fetch_collection(&page);
+        self.fetch_collection(&page, true);
         let state = &mut self.presentation.navidrome_search;
         if flags.contains(&"loading") {
             state.appearances = Loadable::Loading;

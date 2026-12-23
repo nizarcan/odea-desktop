@@ -134,7 +134,8 @@ impl App {
                 self.presentation.open(page);
             }
             UiAction::Reload(page @ (Page::Artist(_) | Page::Playlist(_))) => {
-                self.fetch_collection(&page)
+                self.fetch_collection(&page, true);
+                self.presentation.navidrome_search.asked = true;
             }
             UiAction::Open(Page::Album(id)) => {
                 if let Some(id) = decode(&id) {
@@ -161,7 +162,8 @@ impl App {
                     && let Some(id) = decode(id)
                     && !(self.album.as_ref().is_some_and(|album| album.id == id)
                         && !self.album_loading
-                        && self.error.is_none())
+                        && self.error.is_none()
+                        && (self.album_age.fresh() || !self.album_age.known()))
                 {
                     self.apply(Action::Open(id));
                 }
@@ -191,13 +193,16 @@ impl App {
                                 })
                         })
                         .unwrap_or(0);
-                    if self.album.as_ref().is_some_and(|album| album.id == id)
-                        && !self.album_loading
-                    {
-                        self.apply(Action::Play(index));
-                    } else {
+                    let shown = |app: &Self| app.album.as_ref().is_some_and(|album| album.id == id);
+                    let mut held = shown(self) && (!self.album_loading || self.album_age.known());
+                    if !held {
                         self.edit_session();
                         self.apply(Action::Open(id.clone()));
+                        held = shown(self) && self.album_age.known();
+                    }
+                    if held {
+                        self.apply(Action::Play(index));
+                    } else {
                         self.pending_play = Some((id, index));
                     }
                 }
@@ -251,7 +256,7 @@ impl App {
             UiAction::Reload(Page::Albums) => self.apply(Action::Browse(self.newest)),
             UiAction::Reload(Page::Album(id)) => {
                 if let Some(id) = decode(&id) {
-                    self.apply(Action::Open(id));
+                    self.open_album(id, true);
                 }
             }
             UiAction::CycleLibraryContent => {
@@ -305,19 +310,20 @@ impl App {
             }
             _ => {}
         }
-        if !was_favorites && self.presentation.page().is_favorites() {
+        if !was_favorites
+            && self.presentation.page().is_favorites()
+            && !self.presentation.navidrome_favorites.age.fresh()
+        {
             self.refresh_favorites();
         }
-        if !was_home && self.presentation.page() == &Page::Home {
+        if !was_home && self.presentation.page() == &Page::Home && !self.home.current() {
             self.fetch_recent_albums();
         }
         let is_playlists = self.playlist_library_visible();
+        let playlists = &self.presentation.navidrome_playlists;
         if is_playlists
-            && (!was_playlists
-                || matches!(
-                    self.presentation.navidrome_playlists.list,
-                    crate::model::Loadable::NotLoaded
-                ))
+            && (!was_playlists && !playlists.age.fresh()
+                || matches!(playlists.list, crate::model::Loadable::NotLoaded))
         {
             self.fetch_playlists();
         } else if was_playlists && !is_playlists {
@@ -328,7 +334,7 @@ impl App {
             _ => None,
         };
         if collection != self.presentation.navidrome_search.collection_page.as_ref() {
-            self.fetch_collection(&self.presentation.page().clone());
+            self.fetch_collection(&self.presentation.page().clone(), false);
         }
         self.sync_browse();
         self.sync_stats();
