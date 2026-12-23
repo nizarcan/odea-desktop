@@ -121,6 +121,8 @@ pub enum Request {
         username: String,
         password: String,
         proxy: crate::settings::ProxyConfig,
+        /// The client this sign-in replaces.
+        known: Option<Client>,
     },
     Albums {
         session: u64,
@@ -934,10 +936,11 @@ async fn execute(
             username,
             password,
             proxy,
+            known,
         } => {
             let result = async {
-                let client = Client::new(&server, &username, password, &proxy)?;
-                client.ping().await?;
+                let mut client = Client::new(&server, &username, password, &proxy)?;
+                client.sign_in(known.as_ref()).await?;
                 Ok(client)
             }
             .await;
@@ -1464,6 +1467,7 @@ mod tests {
             username: " listener ".into(),
             password: "dummy-password".into(),
             proxy: crate::settings::ProxyConfig::Off,
+            known: None,
         });
         assert!(matches!(
             receive(&backend),
@@ -1522,6 +1526,7 @@ mod tests {
             username: "other-account".into(),
             password: "dummy-wrong-password".into(),
             proxy: crate::settings::ProxyConfig::Off,
+            known: None,
         });
         let Event::Login {
             session: 1,

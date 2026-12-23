@@ -21,6 +21,7 @@ rejected, and authenticated URLs are never persisted.
   stream, download and LRCLIB requests. There is no separate proxy screen in Odea.
 - `getOpenSubsonicExtensions` is requested once per authenticated client. Servers that reject it are treated as having no optional extensions; transport
   failures remain retryable.
+- Reconnecting to the same account keeps the extensions and the account's roles if `ping` reports the same `serverVersion`. Signing out drops them.
 
 ## Request budgets and cancellation
 

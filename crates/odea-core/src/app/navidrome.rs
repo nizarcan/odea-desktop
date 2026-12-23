@@ -542,6 +542,7 @@ impl App {
                     username: self.login.username.clone(),
                     password: self.login.password.clone(),
                     proxy: self.proxy.clone(),
+                    known: self.client.clone(),
                 });
             }
             Action::Cancel => {

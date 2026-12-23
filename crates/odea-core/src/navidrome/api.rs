@@ -1,7 +1,10 @@
 //! Navidrome's public OpenSubsonic interface. Credentials never enter models.
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 
 use md5::{Digest, Md5};
@@ -469,9 +472,19 @@ pub struct Client {
     password: Arc<String>,
     http: reqwest::Client,
     pub scope: String,
-    extensions: Arc<tokio::sync::OnceCell<Vec<Extension>>>,
-    admin: Arc<tokio::sync::OnceCell<bool>>,
+    discovered: Arc<Discovered>,
     pub(super) decisions: Arc<super::quality::Decisions>,
+}
+
+/// What the server and account allow, read at most once.
+#[derive(Default)]
+struct Discovered {
+    /// Reported by the server at sign-in.
+    version: Option<String>,
+    extensions: tokio::sync::OnceCell<Vec<Extension>>,
+    admin: tokio::sync::OnceCell<bool>,
+    /// An unused download grant from the same answer as `admin`.
+    can_download: AtomicBool,
 }
 
 #[derive(Deserialize)]
@@ -549,8 +562,7 @@ impl Client {
                 .build()
                 .map_err(network_error)?,
             scope,
-            extensions: Arc::new(tokio::sync::OnceCell::new()),
-            admin: Arc::new(tokio::sync::OnceCell::new()),
+            discovered: Default::default(),
             decisions: Arc::default(),
         })
     }
@@ -729,6 +741,7 @@ impl Client {
     /// Discover once per authenticated client; canceled/failed requests may retry.
     pub async fn supports_extension(&self, name: &str, version: u32) -> Result<bool, String> {
         let extensions = self
+            .discovered
             .extensions
             .get_or_try_init(|| async {
                 match self.checked_request("getOpenSubsonicExtensions", &[]).await {
@@ -745,6 +758,27 @@ impl Client {
         Ok(extensions
             .iter()
             .any(|extension| extension.name == name && extension.versions.contains(&version)))
+    }
+
+    /// Check the credentials. `known` is the client being replaced: the same account on an
+    /// unchanged server keeps what was discovered.
+    pub async fn sign_in(&mut self, known: Option<&Client>) -> Result<(), String> {
+        let body = self.request("ping", &[]).await?;
+        let version = body["serverVersion"].as_str().map(str::to_owned);
+        self.discovered = match known {
+            Some(known)
+                if known.scope == self.scope
+                    && version.is_some()
+                    && known.discovered.version == version =>
+            {
+                known.discovered.clone()
+            }
+            _ => Arc::new(Discovered {
+                version,
+                ..Default::default()
+            }),
+        };
+        Ok(())
     }
 
     pub async fn ping(&self) -> Result<(), String> {
@@ -915,11 +949,17 @@ impl Client {
     pub async fn playlists_with_role(&self) -> Result<Vec<Playlist>, String> {
         let (playlists, _) = tokio::join!(
             self.playlist_destinations(),
-            self.admin.get_or_try_init(|| async {
+            self.discovered.admin.get_or_try_init(|| async {
                 let body = self
                     .request("getUser", &[("username", self.username.clone())])
                     .await?;
-                Ok::<_, String>(user_role(&body["user"], "adminRole").unwrap_or(false))
+                let user = &body["user"];
+                let download = user["username"].as_str() == Some(self.username())
+                    && user_role(user, "downloadRole") == Some(true);
+                self.discovered
+                    .can_download
+                    .store(download, Ordering::Relaxed);
+                Ok::<_, String>(user_role(user, "adminRole").unwrap_or(false))
             })
         );
         playlists
@@ -927,7 +967,7 @@ impl Client {
 
     /// False until a playlist read has confirmed the role.
     pub fn is_admin(&self) -> bool {
-        self.admin.get().copied().unwrap_or(false)
+        self.discovered.admin.get().copied().unwrap_or(false)
     }
 
     pub async fn playlist_destinations(&self) -> Result<Vec<Playlist>, String> {
@@ -1245,7 +1285,12 @@ impl Client {
         }))
     }
 
+    /// Downloads ask before the first transfer and after a failure, so a grant that is
+    /// already known answers only once.
     pub(crate) async fn download_allowed(&self) -> Result<bool, String> {
+        if self.discovered.can_download.swap(false, Ordering::Relaxed) {
+            return Ok(true);
+        }
         let body = self
             .request("getUser", &[("username", self.username.clone())])
             .await?;
@@ -1639,6 +1684,75 @@ mod tests {
             assert!(error.contains("Sign-in failed"));
             assert!(!error.contains("secret"));
         });
+    }
+    #[tokio::test]
+    async fn reconnecting_reuses_discoveries_only_for_the_same_account_and_server_version() {
+        use crate::navidrome::test_server::{Server, response};
+        use std::sync::Mutex;
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let version = Arc::new(Mutex::new("0.65.0"));
+        let (seen, reported) = (log.clone(), version.clone());
+        let server = Server::spawn(move |request| {
+            let endpoint = request.split(".view?").next().unwrap();
+            let endpoint = endpoint.trim_start_matches("GET /rest/").to_owned();
+            let name = request.split("u=").nth(1).unwrap().split('&').next();
+            let mut body = serde_json::json!({
+                "status": "ok",
+                "openSubsonicExtensions": [{"name": "songLyrics", "versions": [1]}],
+                "playlists": {},
+                "user": {"username": name, "adminRole": true, "downloadRole": true},
+            });
+            let version = *reported.lock().unwrap();
+            if !version.is_empty() {
+                body["serverVersion"] = version.into();
+            }
+            seen.lock().unwrap().push(endpoint);
+            let body = serde_json::json!({"subsonic-response": body}).to_string();
+            response("200 OK", "", body.as_bytes())
+        });
+        let mut previous: Option<Client> = None;
+        for (user, reports, reused) in [
+            ("alice", "0.65.0", false),
+            ("alice", "0.65.0", true),
+            ("bob", "0.65.0", false),
+            ("bob", "0.66.0", false),
+            ("bob", "", false),
+            ("bob", "", false),
+        ] {
+            *version.lock().unwrap() = reports;
+            let proxy = crate::settings::ProxyConfig::Off;
+            let mut client = Client::new(&server.url, user, "dummy".into(), &proxy).unwrap();
+            client.sign_in(previous.as_ref()).await.unwrap();
+            assert_eq!(client.is_admin(), reused);
+            assert!(client.supports_extension("songLyrics", 1).await.unwrap());
+            client.playlists_with_role().await.unwrap();
+            assert!(client.is_admin());
+            let mut requests = std::mem::take(&mut *log.lock().unwrap());
+            requests.sort();
+            let expected: &[&str] = if reused {
+                &["getPlaylists", "ping"]
+            } else {
+                &[
+                    "getOpenSubsonicExtensions",
+                    "getPlaylists",
+                    "getUser",
+                    "ping",
+                ]
+            };
+            assert_eq!(requests, expected, "{user} {reports}");
+
+            if !reused {
+                assert!(client.download_allowed().await.unwrap());
+                assert_eq!(*log.lock().unwrap(), [""; 0], "getUser before");
+            }
+            assert!(client.download_allowed().await.unwrap());
+            assert_eq!(
+                std::mem::take(&mut *log.lock().unwrap()),
+                ["getUser"],
+                "a check after a failure asks again"
+            );
+            previous = Some(client);
+        }
     }
     #[tokio::test]
     async fn appearances_page_past_name_matches_and_deduplicate_album_ids() {

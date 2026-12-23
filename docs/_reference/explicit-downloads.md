@@ -10,7 +10,7 @@ are separate from the [stream cache](stream-cache.md).
 
 ## Starting downloads
 
-- Before the first transfer, Odea checks the current user's `downloadRole` through `getUser` and caches permission until a failure. One download
+- Before the first transfer, Odea checks the current user's `downloadRole`, from the playlist read's `getUser` answer if there was one, and caches permission until a failure. One download
   job runs at a time, handling both collection metadata lookups and transfers, so a slow collection lookup delays queued tracks.
 - HTTP connects are limited to eight seconds and stalled reads to fifteen seconds. Files never use transcoding or the selected
   streaming quality.
