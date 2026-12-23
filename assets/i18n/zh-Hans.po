@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Odea\n"
 "Report-Msgid-Bugs-To: https://github.com/nizarcan/odea-desktop/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-23 23:24+0300\n"
+"POT-Creation-Date: 2026-12-24 00:03+0300\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Odea contributors\n"
 "Language-Team: Simplified Chinese\n"
@@ -351,7 +351,7 @@ msgstr "退出登录"
 msgid "Library order"
 msgstr "音乐库顺序"
 
-#: src/ui/desktop/library.rs:710 src/ui/desktop/home.rs:301
+#: src/ui/desktop/library.rs:710 src/ui/desktop/home.rs:304
 msgid "Recently played"
 msgstr "最近播放"
 
@@ -429,7 +429,7 @@ msgid "Show {kind}"
 msgstr "显示{kind}"
 
 #: src/ui/desktop/library.rs:1121 src/ui/desktop/library.rs:1399
-#: src/ui/desktop/home.rs:309 src/ui/desktop/library_shelf.rs:345
+#: src/ui/desktop/home.rs:313 src/ui/desktop/library_shelf.rs:345
 msgid "Playlist"
 msgstr "歌单"
 
@@ -594,7 +594,7 @@ msgstr "从一张专辑或一个播放列表开始吧。"
 msgid "Your music, close at hand."
 msgstr "你的音乐，触手可及。"
 
-#: src/ui/desktop/home.rs:293
+#: src/ui/desktop/home.rs:295
 msgid "Your recent listening will appear here as you play."
 msgstr "开始播放后，最近听过的音乐会显示在这里。"
 

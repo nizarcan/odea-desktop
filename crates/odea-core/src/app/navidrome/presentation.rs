@@ -82,6 +82,7 @@ impl App {
     pub fn ui_action(&mut self, action: UiAction, host: &impl Host) {
         let was_favorites = self.presentation.page().is_favorites();
         let was_playlists = self.playlist_library_visible();
+        let was_home = self.presentation.page() == &Page::Home;
         match action {
             UiAction::Browse(action) if self.connected => self.browse_action(action),
             UiAction::Open(ref page) if self.connected && page.is_browse() => {
@@ -145,6 +146,7 @@ impl App {
                 self.presentation.open(page);
             }
             UiAction::Reload(Page::Home) => {
+                self.fetch_recent_albums();
                 self.fetch_playlists();
                 self.apply(Action::Browse(self.newest));
             }
@@ -305,6 +307,9 @@ impl App {
         }
         if !was_favorites && self.presentation.page().is_favorites() {
             self.refresh_favorites();
+        }
+        if !was_home && self.presentation.page() == &Page::Home {
+            self.fetch_recent_albums();
         }
         let is_playlists = self.playlist_library_visible();
         if is_playlists

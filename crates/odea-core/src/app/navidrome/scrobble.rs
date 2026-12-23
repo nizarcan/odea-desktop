@@ -103,6 +103,9 @@ impl App {
             && context.session == self.session
             && context.epoch == self.scrobbles.epoch
         {
+            if report.submission {
+                self.touch_home_playlist();
+            }
             self.send_scrobble(report);
         }
     }

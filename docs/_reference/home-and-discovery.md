@@ -13,7 +13,7 @@ Home, listening statistics and discovery views reuse the shared shell, cards and
 
 - Preserve the sidebar, top bar, player and paused session restoration.
 - Use a 28-pixel bold welcome heading with a 14-pixel secondary subtitle.
-- Show up to six recently played collections as 72-pixel compact tiles.
+- Show up to six recently played collections as 72-pixel compact tiles, merging this computer's history with the account's server history.
 - Use three columns when content is at least 720 pixels wide and two otherwise.
 - Use existing surface/hover colors, 6-pixel corners, artwork and truncated collection labels.
 - Clicking a tile opens its album or playlist; it does not start playback.
@@ -23,7 +23,8 @@ Home, listening statistics and discovery views reuse the shared shell, cards and
 - Virtualize the entire Home list, including expanded sections.
 - A first visit shows a brief welcome and **From your library** album cards instead of invented listening history.
 - Loading and failed refreshes keep inline feedback, with usable cached cards retained.
-- The recent list is local to the current server/account; never claim listening from other clients.
+- Order both recent sections by play time. A server answer never moves a newer local play down. The sidebar's **Recently played** order follows the same list.
+- A failed history read shows Retry under **Recently played** and keeps the saved tiles.
 
 ## Listening stats
 

@@ -287,8 +287,10 @@ fn intro(v: &Paint<'_>) -> El {
         .mt(7.)
         .mb(24.),
     );
+    let error = v.s.app.home.error.as_deref();
+    let failed = error.map(|error| library::retry(v, error, Action::Reload(Page::Home)));
     if entries.is_empty() {
-        return block.child(
+        return block.children(failed).child(
             label(
                 v.tr(mark("Your recent listening will appear here as you play.")),
                 14.,
@@ -298,7 +300,9 @@ fn intro(v: &Paint<'_>) -> El {
             .wrap(),
         );
     }
-    block = block.child(section_heading(v, mark("Recently played")));
+    block = block
+        .child(section_heading(v, mark("Recently played")))
+        .children(failed);
     let columns = if v.content_width() >= 720. { 3 } else { 2 };
     let tile_width = (v.content_width() - (columns - 1) as f32 * 10.) / columns as f32;
     for chunk in entries[..entries.len().min(6)].chunks(columns) {

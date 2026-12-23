@@ -24,7 +24,7 @@ Library reads share request slots and a navigation cancellation group. Paged que
 
 - The Albums order menu extends `getAlbumList2` with `frequent`, `recent`, `random` and `byYear`. Year bounds are inclusive integers from 1 to 9999 with `fromYear` no later than `toYear`;
   invalid input never starts a request.
-- Frequent and recent use account history from all clients. The sidebar uses local history. Discovery
+- Frequent and recent use account history from all clients. The sidebar uses the merged [Home history](#home-history-and-artist-covers). Discovery
   views share the paged-query cache and stale guards while leaving the sidebar library available.
 - Random fetches one selection of up to 60 albums and disables further paging because independent random requests do not define a stable
   continuation. This sample stays cached for the account session even when other query caches expire.
@@ -62,6 +62,11 @@ Library reads share request slots and a navigation cancellation group. Paged que
 
 ## Home history and artist covers
 
+- Opening Home, signing in on Home and reloading Home read one `getAlbumList2(type=recent)` page of 60 albums. Its `played` times merge with local plays, keeping the
+  newer time for each item. Albums without `played` follow the dated ones in server order. A failed read keeps the saved history.
+- OpenSubsonic has no recent-artists list, so server-side artists are the album artists of those albums. **Various Artists** is skipped. Local plays
+  record the performers of each song.
+- OpenSubsonic does not report playlist plays. Playlists appear only when played on this computer and stay ahead of their songs' albums while playing.
 - Startup restores Home while authentication is pending; visible artwork requests re-arm when the client becomes available. Recent collections
   and artist metadata live in bounded, account-scoped preferences and reuse playback metadata.
 - A visible recent artist whose credits omitted `coverArt` resolves it through `getArtist` on the backend's shared four-request limit. Only the opaque artwork

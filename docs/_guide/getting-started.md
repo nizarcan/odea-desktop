@@ -12,7 +12,7 @@ Start with [Build Odea](download.md) if you need the app.
 1. Enter your server's final base URL. Use HTTPS for a remote server.
 2. Enter your Navidrome username and password, then select **Connect**.
 3. On **Home**, select an album or playlist to open it. On a new account,
-   Odea offers selections from your library until you build a local history.
+   Odea offers selections from your library until you have played something.
 
 | Server address in your browser | Enter in Odea |
 | --- | --- |

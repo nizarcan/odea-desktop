@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Odea\n"
 "Report-Msgid-Bugs-To: https://github.com/nizarcan/odea-desktop/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-23 23:24+0300\n"
+"POT-Creation-Date: 2026-12-24 00:03+0300\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Odea contributors\n"
 "Language-Team: Italian\n"
@@ -372,7 +372,7 @@ msgstr "Esci"
 msgid "Library order"
 msgstr "Ordine della libreria"
 
-#: src/ui/desktop/library.rs:710 src/ui/desktop/home.rs:301
+#: src/ui/desktop/library.rs:710 src/ui/desktop/home.rs:304
 msgid "Recently played"
 msgstr "Ascoltati di recente"
 
@@ -450,7 +450,7 @@ msgid "Show {kind}"
 msgstr "Mostra {kind}"
 
 #: src/ui/desktop/library.rs:1121 src/ui/desktop/library.rs:1399
-#: src/ui/desktop/home.rs:309 src/ui/desktop/library_shelf.rs:345
+#: src/ui/desktop/home.rs:313 src/ui/desktop/library_shelf.rs:345
 msgid "Playlist"
 msgstr "Playlist"
 
@@ -615,7 +615,7 @@ msgstr "Inizia con un album o una delle tue playlist."
 msgid "Your music, close at hand."
 msgstr "La tua musica, a portata di mano."
 
-#: src/ui/desktop/home.rs:293
+#: src/ui/desktop/home.rs:295
 msgid "Your recent listening will appear here as you play."
 msgstr "I tuoi ascolti recenti appariranno qui."
 

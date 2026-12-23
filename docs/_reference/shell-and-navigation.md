@@ -34,7 +34,7 @@ The application shell stays fixed while pages change. Navigation preserves playb
 - Click or keyboard-activate the collection label to cycle **Albums → Playlists → All** in place. Keep its text treatment, hover and focus feedback; accessible help names the next mode.
 - Cycling retains the search term, returns the shelf to the top and leaves the main page and playback alone. The choice persists across restarts. Keep the selected sort's full accessible name when text truncates.
 - All is one combined virtual list or grid, initially ordered by name. Each mode remembers its own order.
-- Name and local recent-listening order work for both collection types; Recently added is album-only.
+- Name and recent-listening order work for both collection types; Recently added is album-only.
 - Use the existing album row and artwork treatment for playlists with a Playlist subtitle.
 - Type and ID together identify each entry; matching names or IDs never merge different collections.
 - Playlist loading, empty and failed refresh use shared inline feedback; cached rows stay usable, including during a failed refresh.

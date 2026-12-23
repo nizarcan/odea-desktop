@@ -61,6 +61,7 @@ pub fn album(index: usize) -> Album {
         song_count: 12,
         release_types: vec!["Album".into()],
         year: year.parse().unwrap(),
+        played: None,
         song: (0..12)
             .map(|track| {
                 let album_index = track % ALBUMS.len();

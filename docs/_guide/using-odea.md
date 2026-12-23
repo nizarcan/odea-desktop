@@ -1,10 +1,10 @@
 ---
 title: Browse and search
-description: Find albums, artists and tracks, and distinguish local history from server statistics.
+description: Find albums, artists and tracks, and see recent plays and server statistics.
 nav_order: 3
 ---
 
-Use **Home** to revisit music played on this computer and **Discover** to explore the server library.
+Use **Home** to revisit recently played music and **Discover** to explore the server library.
 
 ## Find music
 
@@ -47,7 +47,9 @@ Album pages use comfortable rows when the artwork style is selected.
 
 ## Listening history
 
-**Home** and the sidebar use [local history](../_reference/settings-and-files.md).
+**Home** and the sidebar's **Recently played** order combine plays on this computer with
+the albums your account recently played in any Navidrome client. Home checks the
+server each time you open it. Playlists count only when played on this computer.
 **Discover → Listening stats** uses account-wide server counts. **Refresh** scans
 the library for total plays, estimated listening time and the top ten songs,
 albums and artists. Odea marks missing counts or incomplete metadata.

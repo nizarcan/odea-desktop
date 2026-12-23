@@ -62,7 +62,7 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
 - Queue restoration is deleted on sign-out. [Sync and scrobbling](sync-and-scrobbling.md) journal work, [autoplay](queue-autoplay.md) exclusions, [stream-cache](stream-cache.md) bytes and [downloads](explicit-downloads.md) persist with account-scoping so another
   account cannot reuse them.
 - Recent collections and Home history stay on this computer across restarts and reset when a different server or account signs in
-  successfully. Saved search terms stay separate per server and account, up to 10, until removed on the search page. Playback updates Home
+  successfully. Home also merges the recently played albums your server reports for this account. Saved search terms stay separate per server and account, up to 10, until removed on the search page. Playback updates Home
   and recent history locally; this history is not sent as a listening report.
 - Canceled in-flight audio reads can take up to their 15-second deadline to release their session reference. **Use LRCLIB for missing lyrics** cancels pending lookups
   when disabled and removes provider lyrics immediately.

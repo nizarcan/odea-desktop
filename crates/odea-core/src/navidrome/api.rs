@@ -237,6 +237,8 @@ struct AlbumWire {
     #[serde(default)]
     year: u32,
     #[serde(default)]
+    played: Option<String>,
+    #[serde(default)]
     song: Vec<Song>,
 }
 
@@ -255,6 +257,7 @@ impl From<AlbumWire> for Album {
             song_count: wire.song_count,
             release_types: wire.release_types,
             year: wire.year,
+            played: wire.played,
             song: wire.song,
         }
     }
@@ -280,6 +283,9 @@ pub struct Album {
     pub release_types: Vec<String>,
     #[serde(default)]
     pub year: u32,
+    /// When this account last played the album from any client, as RFC 3339.
+    #[serde(default)]
+    pub played: Option<String>,
     #[serde(default)]
     pub song: Vec<Song>,
 }

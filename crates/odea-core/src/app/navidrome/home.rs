@@ -1,4 +1,4 @@
-//! Small, account-scoped metadata snapshots for the local Home history.
+//! Small, account-scoped Home history: local playback merged with the server's play times.
 use super::App;
 use crate::model::{Loadable, Page};
 use crate::navidrome::api::{Album, ArtistCredits, Collection};
@@ -6,6 +6,14 @@ use serde::{Deserialize, Serialize};
 
 const LIMIT: usize = 24;
 const FIELD_LIMIT: usize = 1024;
+/// Navidrome credits compilations to this placeholder in every language.
+const VARIOUS_ARTISTS: &str = "Various Artists";
+
+#[derive(Default)]
+pub struct State {
+    pub error: Option<String>,
+    request: u64,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
@@ -21,6 +29,9 @@ pub struct Entry {
     pub name: String,
     pub by: String,
     pub cover: Option<String>,
+    /// Unix seconds. Absent in histories saved before play times were kept.
+    #[serde(default)]
+    pub played: Option<i64>,
 }
 
 impl Entry {
@@ -58,7 +69,25 @@ impl Entry {
             name: name.into(),
             by: by.into(),
             cover: cover.map(str::to_owned),
+            played: None,
         })
+    }
+
+    fn at(self, played: Option<i64>) -> Self {
+        Self { played, ..self }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.kind == other.kind && self.id == other.id
+    }
+
+    fn refresh(&mut self, server: &Self) {
+        self.name.clone_from(&server.name);
+        self.by.clone_from(&server.by);
+        if server.cover.is_some() {
+            self.cover.clone_from(&server.cover);
+        }
+        self.played = self.played.max(server.played);
     }
 
     fn album(album: &Album) -> Option<Self> {
@@ -69,7 +98,42 @@ impl Entry {
             &album.artist,
             album.cover_art.as_deref(),
         )
+        .map(|entry| entry.at(played(album)))
     }
+}
+
+fn now() -> Option<i64> {
+    Some(jiff::Timestamp::now().as_second())
+}
+
+fn played(album: &Album) -> Option<i64> {
+    let time: jiff::Timestamp = album.played.as_deref()?.parse().ok()?;
+    Some(time.as_second())
+}
+
+/// Order by play time without letting a lagging answer move a newer local play.
+fn merge(entries: &mut Vec<Entry>, server: &[Entry]) -> bool {
+    let before = entries.clone();
+    for entry in server {
+        if let Some(old) = entries.iter_mut().find(|old| old.same(entry)) {
+            old.refresh(entry);
+        }
+    }
+    // Undated entries keep their place by taking the time of the next older one.
+    let mut older = None;
+    for entry in entries.iter_mut().rev() {
+        entry.played = entry.played.or(older);
+        older = entry.played;
+    }
+    for entry in server {
+        match entries.iter_mut().find(|old| old.same(entry)) {
+            Some(old) => old.refresh(entry),
+            None => entries.push(entry.clone()),
+        }
+    }
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.played));
+    entries.truncate(LIMIT);
+    *entries != before
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -107,13 +171,13 @@ impl History {
         if entry.cover.is_none() {
             entry.cover = entries
                 .iter()
-                .find(|old| old.kind == entry.kind && old.id == entry.id)
+                .find(|old| old.same(&entry))
                 .and_then(|old| old.cover.clone());
         }
         if entries.first() == Some(&entry) {
             return false;
         }
-        entries.retain(|old| old.kind != entry.kind || old.id != entry.id);
+        entries.retain(|old| !old.same(&entry));
         entries.insert(0, entry);
         entries.truncate(LIMIT);
         true
@@ -121,6 +185,70 @@ impl History {
 }
 
 impl App {
+    pub(super) fn fetch_recent_albums(&mut self) {
+        self.home.error = None;
+        self.home.request = self.home.request.wrapping_add(1);
+        if self.offline() {
+            return;
+        }
+        if let Some(client) = &self.client {
+            self.backend
+                .send(crate::navidrome::backend::Request::RecentAlbums {
+                    session: self.session,
+                    request: self.home.request,
+                    client: client.clone(),
+                });
+        }
+    }
+
+    pub(super) fn recent_albums(
+        &mut self,
+        session: u64,
+        request: u64,
+        result: Result<Vec<Album>, String>,
+    ) {
+        if session != self.session || request != self.home.request {
+            return;
+        }
+        let albums = match result {
+            Ok(albums) => albums,
+            Err(error) => {
+                self.home.error = Some(error);
+                return;
+            }
+        };
+        let collections: Vec<_> = albums.iter().filter_map(Entry::album).collect();
+        let artists: Vec<_> = albums
+            .iter()
+            .flat_map(|album| {
+                artist_entries(&album.artist, &album.credits)
+                    .into_iter()
+                    .map(|entry| entry.at(played(album)))
+            })
+            .filter(|entry| entry.name != VARIOUS_ARTISTS)
+            .collect();
+        let history = &mut self.preferences.home_history;
+        let artists_changed = merge(&mut history.artists, &artists);
+        if merge(&mut history.collections, &collections) {
+            // The sidebar's album order must agree with Home.
+            let mut contexts: Vec<_> = history
+                .collections
+                .iter()
+                .filter(|entry| entry.kind == Kind::Album)
+                .map(|entry| format!("navidrome:album:{}", super::encode(&entry.id)))
+                .collect();
+            let recent = &mut self.presentation.recent_contexts;
+            recent.retain(|uri| !contexts.contains(uri));
+            contexts.append(recent);
+            contexts.truncate(100);
+            *recent = contexts;
+            self.recency_revision = self.recency_revision.wrapping_add(1);
+            self.mark_dirty();
+        } else if artists_changed {
+            self.mark_dirty();
+        }
+    }
+
     pub fn request_home_artist_cover(&mut self, id: &str) {
         let artists = &self.preferences.home_history.artists;
         if !artists
@@ -176,7 +304,7 @@ impl App {
 
     pub(super) fn remember_home_album(&mut self, album: &Album) {
         if let Some(entry) = Entry::album(album)
-            && self.preferences.home_history.push(entry)
+            && self.preferences.home_history.push(entry.at(now()))
         {
             self.recency_revision = self.recency_revision.wrapping_add(1);
             self.mark_dirty();
@@ -223,7 +351,31 @@ impl App {
             return;
         };
         if let Some(entry) = Entry::new(Kind::Playlist, &id, name, "", cover_art.as_deref())
-            && self.preferences.home_history.push(entry)
+            && self.preferences.home_history.push(entry.at(now()))
+        {
+            self.recency_revision = self.recency_revision.wrapping_add(1);
+            self.mark_dirty();
+        }
+    }
+
+    /// Each submitted listen dates the song's album on the server, from the moment audio
+    /// started. Keep the playlist ahead of those albums.
+    pub(super) fn touch_home_playlist(&mut self) {
+        let Some(id) = self
+            .playing_playlist
+            .as_deref()
+            .filter(|_| self.transport.queue.context_index().is_some())
+            .and_then(super::decode)
+        else {
+            return;
+        };
+        let history = &mut self.preferences.home_history;
+        if let Some(entry) = history
+            .collections
+            .iter()
+            .find(|entry| entry.kind == Kind::Playlist && entry.id == id)
+            .cloned()
+            && history.push(entry.at(now()))
         {
             self.recency_revision = self.recency_revision.wrapping_add(1);
             self.mark_dirty();
@@ -232,6 +384,7 @@ impl App {
 
     /// Called once on preparing a song, never by the frame or position timer.
     pub(super) fn remember_home_artists(&mut self) {
+        self.touch_home_playlist();
         let Some(song) = self.transport.song() else {
             return;
         };
@@ -247,12 +400,9 @@ impl App {
             return;
         };
         let entries = artist_entries(name, credits);
-        if self.preferences.home_history.artists.starts_with(&entries) {
-            return;
-        }
         let mut changed = false;
         for entry in entries.into_iter().rev() {
-            changed |= self.preferences.home_history.push(entry);
+            changed |= self.preferences.home_history.push(entry.at(now()));
         }
         if changed {
             self.mark_dirty();
@@ -303,6 +453,7 @@ impl App {
                     name: album.artist.clone(),
                     by: String::new(),
                     cover: album.cover_art.clone(),
+                    played: None,
                 });
             }
             for item in self
@@ -320,6 +471,7 @@ impl App {
                     name: item.name.clone(),
                     by: String::new(),
                     cover: item.cover_art.clone(),
+                    played: None,
                 });
             }
         }
@@ -360,6 +512,7 @@ mod tests {
                 name: format!("Album {id}"),
                 by: String::new(),
                 cover: None,
+                played: None,
             });
         }
         assert_eq!(history.collections.len(), LIMIT);
@@ -457,6 +610,165 @@ mod tests {
             app.home_artist_covers.insert("a".into());
             app.home_artist_cover(app.session, "a", Ok(Some("x".repeat(FIELD_LIMIT + 1))));
             assert!(app.preferences.home_history.artists[0].cover.is_none());
+        });
+    }
+
+    #[test]
+    fn server_plays_merge_by_time_without_undoing_local_ones() {
+        let entry = |kind, id: &str, played| Entry::new(kind, id, id, "", None).unwrap().at(played);
+        let ids = |entries: &[Entry]| entries.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+        let server = [
+            entry(Kind::Album, "elsewhere", Some(300)),
+            entry(Kind::Album, "both", Some(200)),
+            entry(Kind::Album, "old", Some(50)),
+        ];
+
+        let mut dated = vec![
+            entry(Kind::Album, "both", Some(400)),
+            entry(Kind::Playlist, "list", Some(100)),
+        ];
+        dated[0].cover = Some("cover".into());
+        assert!(merge(&mut dated, &server));
+        assert_eq!(ids(&dated), ["both", "elsewhere", "list", "old"]);
+        assert_eq!(dated[0].played, Some(400));
+        assert_eq!(dated[0].cover.as_deref(), Some("cover"));
+        assert!(
+            !merge(&mut dated, &server),
+            "an unchanged answer saves nothing"
+        );
+
+        let mut undated = vec![
+            entry(Kind::Playlist, "list", None),
+            entry(Kind::Album, "both", None),
+            entry(Kind::Playlist, "last", None),
+        ];
+        assert!(merge(&mut undated, &server));
+        assert_eq!(ids(&undated), ["elsewhere", "list", "both", "old", "last"]);
+
+        let old: Entry =
+            serde_json::from_str(r#"{"kind":"Album","id":"a","name":"A","by":"","cover":null}"#)
+                .unwrap();
+        assert_eq!(old.played, None);
+    }
+
+    #[test]
+    fn opening_home_reads_account_plays_and_failures_keep_the_cards() {
+        use crate::model::Action as UiAction;
+        use crate::navidrome::{
+            api::Client,
+            backend::Event,
+            test_server::{Server, response},
+        };
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Duration;
+
+        with_app(|app, host| {
+            let failing = std::sync::Arc::new(AtomicBool::new(false));
+            let fail = failing.clone();
+            let server = Server::spawn(move |request| {
+                let recent = request.starts_with("GET /rest/getAlbumList2.view?")
+                    && request.contains("type=recent");
+                let body = if !recent || fail.load(Ordering::Acquire) {
+                    r#"{"subsonic-response":{"status":"failed","error":{"code":0}}}"#
+                } else {
+                    r#"{"subsonic-response":{"status":"ok","albumList2":{"album":[
+                            {"id":"mix","name":"Mix","artist":"Various Artists","artistId":"va","played":"2026-01-03T10:00:00.5Z"},
+                            {"id":"duo","name":"Duo","artist":"A & B","artists":[{"id":"a","name":"A"},{"id":"b","name":"B"}],"played":"2026-01-02T10:00:00Z"},
+                            {"id":"solo","name":"Solo","artist":"A","artistId":"a","played":"2026-01-01T10:00:00Z"}]}}}"#
+                };
+                response("200 OK", "", body.as_bytes())
+            });
+            app.apply(super::super::Action::Play(0));
+            let local = app.preferences.home_history.collections[0].id.clone();
+            app.presentation.open(Page::Albums);
+            app.client = Some(
+                Client::new(
+                    &server.url,
+                    "listener",
+                    "dummy".into(),
+                    &crate::settings::ProxyConfig::Off,
+                )
+                .unwrap(),
+            );
+            let receive = |app: &mut App| loop {
+                if let Event::RecentAlbums {
+                    session,
+                    request,
+                    result,
+                } = app
+                    .backend
+                    .events
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap()
+                {
+                    break app.recent_albums(session, request, result);
+                }
+            };
+            let ids = |entries: &[Entry]| entries.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+
+            app.ui_action(UiAction::Open(Page::Home), host);
+            receive(app);
+            let expected = [local.as_str(), "mix", "duo", "solo"];
+            let history = &app.preferences.home_history;
+            assert_eq!(ids(&history.collections), expected);
+            assert_eq!(ids(&history.artists), ["a", "b"]);
+            assert_eq!(
+                app.presentation.recent_contexts,
+                expected.map(|id| format!("navidrome:album:{}", super::super::encode(id)))
+            );
+
+            let request = app.home.request;
+            failing.store(true, Ordering::Release);
+            app.ui_action(UiAction::Reload(Page::Home), host);
+            app.recent_albums(app.session, request, Ok(Vec::new()));
+            receive(app);
+            assert!(app.home.error.is_some());
+            assert_eq!(ids(&app.preferences.home_history.collections), expected);
+
+            failing.store(false, Ordering::Release);
+            app.ui_action(UiAction::Reload(Page::Home), host);
+            assert!(app.home.error.is_none());
+            app.recent_albums(app.session + 1, app.home.request, Err("late".into()));
+            assert!(app.home.error.is_none());
+        });
+    }
+
+    #[test]
+    fn a_playing_playlist_stays_ahead_of_the_albums_its_songs_come_from() {
+        with_app(|app, _| {
+            app.apply(super::super::Action::Play(0));
+            app.playing_playlist = Some(super::super::encode("list"));
+            app.preferences.home_history.collections = vec![
+                Entry::new(Kind::Album, "source", "Source", "", None)
+                    .unwrap()
+                    .at(Some(200)),
+                Entry::new(Kind::Playlist, "list", "List", "", None)
+                    .unwrap()
+                    .at(Some(100)),
+            ];
+            app.apply(super::super::Action::Next);
+            let first = &app.preferences.home_history.collections[0];
+            assert_eq!(first.id, "list");
+            assert!(first.played > Some(200));
+
+            app.preferences.home_history.collections[0].played = Some(100);
+            let listening = app.scrobbles.context(app.session, 1, true);
+            let report = crate::navidrome::scrobble::Report {
+                id: "song".into(),
+                title: "Song".into(),
+                occurrence: 1,
+                time: 200_000,
+                submission: true,
+            };
+            app.listening_report(listening, report);
+            let source = Album {
+                id: "source".into(),
+                name: "Source".into(),
+                played: Some("1970-01-01T00:03:20Z".into()),
+                ..Default::default()
+            };
+            app.recent_albums(app.session, app.home.request, Ok(vec![source]));
+            assert_eq!(app.preferences.home_history.collections[0].id, "list");
         });
     }
 }

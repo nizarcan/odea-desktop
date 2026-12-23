@@ -183,6 +183,11 @@ pub enum Request {
         id: String,
     },
     CancelCollection,
+    RecentAlbums {
+        session: u64,
+        request: u64,
+        client: Client,
+    },
     ArtistCover {
         session: u64,
         client: Client,
@@ -209,6 +214,11 @@ pub enum Request {
 }
 
 pub enum Event {
+    RecentAlbums {
+        session: u64,
+        request: u64,
+        result: Result<Vec<Album>, String>,
+    },
     ArtistCover {
         session: u64,
         id: String,
@@ -930,6 +940,15 @@ async fn execute(
             .await;
             Event::Login { session, result }
         }
+        Request::RecentAlbums {
+            session,
+            request,
+            client,
+        } => Event::RecentAlbums {
+            session,
+            request,
+            result: client.album_list(0, super::albums::Order::Recent).await,
+        },
         Request::Albums {
             session,
             request,

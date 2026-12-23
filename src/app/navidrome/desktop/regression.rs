@@ -359,6 +359,7 @@ fn library_mixed_rows_keep_duplicate_names_and_cross_type_ids_distinct() {
                 name: s.app.albums[0].name.clone(),
                 by: String::new(),
                 cover: None,
+                played: None,
             })
             .collect();
         });
@@ -741,6 +742,7 @@ fn home_artwork_loads_when_sign_in_finishes_after_cards_are_visible() {
                 name: "Recent album".into(),
                 by: "Artist".into(),
                 cover: Some("recent-cover:/opaque".into()),
+                played: None,
             }],
             artists: vec![Entry {
                 kind: Kind::Artist,
@@ -748,6 +750,7 @@ fn home_artwork_loads_when_sign_in_finishes_after_cards_are_visible() {
                 name: "Artist".into(),
                 by: String::new(),
                 cover: None,
+                played: None,
             }],
         };
     });
@@ -858,6 +861,28 @@ fn home_expands_a_large_playlist_library_with_bounded_mounted_rows() {
             .iter()
             .any(|e| e.key.as_deref() == Some("playlist-large-9999"))
     );
+}
+
+#[test]
+fn failed_recent_plays_offer_retry_beside_the_retained_tiles() {
+    for flags in ["restored", "restored,first-visit"] {
+        let mut rt = runtime("home", flags);
+        rt.update(|s, _| s.app.home.error = Some("The server did not respond in time.".into()));
+        rt.frame(0.);
+        rt.settle_all();
+        let tiles = rt
+            .elements()
+            .iter()
+            .filter(|e| {
+                e.key
+                    .as_deref()
+                    .is_some_and(|k| k.starts_with("home-recent-"))
+            })
+            .count();
+        assert_eq!(tiles > 0, flags == "restored");
+        click_label(&mut rt, "Retry", 0);
+        assert!(rt.state.app.home.error.is_none());
+    }
 }
 
 #[test]
