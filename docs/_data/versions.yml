@@ -2,4 +2,4 @@ current: development
 items:
   - id: development
     title: Development
-    url: /getting-started/
+    url: getting-started/

@@ -11,4 +11,4 @@ verified your library and downloaded anything you need offline.
 
 Odea's command is `odea`. Its macOS bundle and Flatpak ID is
 `io.github.nizarcan.Odea`. The two applications use separate profiles and
-update artifacts. See [Settings and Files](/settings-and-files/).
+update artifacts. See [Settings and files](settings-and-files.md).

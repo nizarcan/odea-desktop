@@ -1,96 +1,63 @@
 ---
 title: Translating Odea
-description: Help translate Odea and preview the work so far.
+description: Choose a language, edit a catalog and check the result.
 nav_order: 6
 ---
 
-Odea follows your computer's language when it has a translation for it,
-and uses English otherwise. **Settings → Appearance → Language** picks another
-language, listed under its own name, and applies it at once; **System** follows
-the computer again. Corrections from
-fluent speakers are welcome.
-
-Translations are stored in `.po` files, a common format supported by editors
-such as Poedit and Weblate. They are included with Odea, so the app does
-not contact an online translation service.
+Choose **Settings → Appearance → Language** to change the interface immediately.
+**System** selects the first supported language in your OS preferences.
 
 ## Languages and coverage
 
-| Language | Tag | Coverage |
-| --- | --- | --- |
-| English | `en` | Source language |
-| Spanish | `es` | Complete |
-| German | `de-DE` | Partial |
-| Dutch | `nl` | Partial |
-| Portuguese (Brazil) | `pt-BR` | Partial |
-| Portuguese (Portugal) | `pt-PT` | Partial |
-| French | `fr` | Partial |
-| Swedish | `sv` | Partial |
-| Polish | `pl` | Partial |
-| Russian | `ru` | Partial |
-| Italian | `it` | Partial |
-| Japanese | `ja` | Partial |
-| Chinese (Simplified) | `zh-Hans` | Partial |
-| Chinese (Traditional) | `zh-Hant` | Partial |
+English is the source and fallback language. Odea bundles these catalogs:
 
-The interface is marked for translation throughout: navigation, Home, Search,
-Library and collection pages, menus, the player bar, Queue and Lyrics, dialogs,
-keyboard shortcuts, sign-in, Settings and notifications, including tooltips
-and screen-reader names. The partial catalogues translate the earlier pilot:
-navigation, Library controls, the player bar, Queue and Lyrics. Everything they
-do not translate yet appears in English. The tray menu, the macOS menu bar and
-Dock menu, and the Windows taskbar buttons are still English in every language,
-as are error details reported by the server, the network or the system.
+| Language | Tag | Language | Tag |
+| --- | --- | --- | --- |
+| Chinese, Simplified | `zh-Hans` | Chinese, Traditional | `zh-Hant` |
+| Dutch | `nl` | French | `fr` |
+| German | `de-DE` | Italian | `it` |
+| Japanese | `ja` | Polish | `pl` |
+| Portuguese, Brazil | `pt-BR` | Portuguese, Portugal | `pt-PT` |
+| Russian | `ru` | Spanish | `es` |
+| Swedish | `sv` | | |
 
-A regional system language uses the closest catalogue: `es-MX` and `es-419`
-use Spanish, `de-AT` uses German, `pt-BR` and a plain `pt` use Portuguese
-(Brazil), other Portuguese regions use Portuguese (Portugal), `zh-CN` and
-`zh-SG` use Simplified Chinese, and `zh-TW`, `zh-HK` and `zh-MO` use
-Traditional Chinese. When the system lists several preferred languages, the
-first one with a catalogue wins.
+Regional variants use the closest catalog. For example, `es-MX` uses Spanish
+and `de-AT` uses German. `pt` and `pt-BR` use Brazilian Portuguese; `pt-PT`,
+`pt-AO` and `pt-MZ` use European Portuguese. `zh-CN` and `zh-SG` use Simplified
+Chinese; `zh-TW`, `zh-HK` and `zh-MO` use Traditional Chinese.
 
-Song, album, artist and playlist names come from the server or their creators and
-are kept as provided, as are lyric lines and failure details. Generated queue
-playlist names translate the surrounding words while retaining the song title
-or the date in `YYYY-MM-DD` form.
+Catalogs ship with the app. Server metadata, lyrics and external errors keep their
+original text. Some native OS controls use English. Generated playlist names
+preserve song titles and dates in `YYYY-MM-DD` format.
 
 ## Edit and preview
 
-The repository's `assets/i18n/odea.pot` is the English source template.
-Open the PO for your language, such as `assets/i18n/es.po`, in your translation editor. Edit `msgstr` values;
-keep `msgid`, `msgid_plural`, `msgctxt`, and placeholders such as `{count}`, `{date}`,
-`{track}` and `{error}` unchanged.
-Translator comments explain the placeholders. Clear a fuzzy flag only after
-reviewing the translation against its current English source.
-
-Build and preview your changes with the native sample catalog:
+1. Open `assets/i18n/<tag>.po` in a gettext editor such as Poedit.
+2. Edit `msgstr` values. Keep `msgid`, `msgid_plural`, `msgctxt` and named
+   placeholders such as `{count}` and `{track}` intact. Review fuzzy entries
+   against the current source before clearing their flags.
+3. Preview the language in [demo mode](development.md). Check narrow and normal
+   windows, both themes, keyboard navigation and accessible names.
 
 ```sh
-cargo run --locked --features navidrome-demo -- --demo --demo-page settings
-cargo run --locked --features navidrome-demo -- --demo --demo-show light --demo-size 760x620
+cargo run --locked --features navidrome-demo --bin odea -- --demo --demo-page settings
+cargo test --locked --test localization
 ```
 
-Choose the language in **Settings → Appearance → Language**. Check narrow and
-normal windows, light and dark themes, keyboard navigation, and accessible names.
-For automated captures, pass `--demo-data PATH` with an isolated profile, set
-`language` in its `config/settings.json`, then use `--demo-shot PATH`.
-Useful sample states include `signed-out`, `restoring`, `details`, `equalizer`
-and `many-favorites`.
+For repeatable screenshots, pass `--demo --demo-data target/demo-profile` and
+set `language` in `target/demo-profile/config/settings.json` before capturing.
 
 ## Update the template and check catalogs
 
-Maintainers mark source phrases with `gettext(locale, "English text")` and whole
-counted phrases with `ngettext(locale, "Singular", "Plural", count)`. Use
-`pgettext(locale, "context", "English text")` when the same English word has
-different meanings. For example, `Follow` in the `lyrics` context follows the
-current lyric line, so its translation can differ from following an artist.
-Interpolate with named placeholders, such as `gettext(locale, "Added {name}")`
-followed by `.replace("{name}", &name)`, and explain each one in a
-`// Translators:` comment above the phrase. Add any
-new source file to `assets/i18n/POTFILES`. Rune labels chosen from tables use
-`i18n::mark("English text")` so extraction sees the phrase before the view
-translates it. Preserve `pgettext` contexts for labels with several meanings. With GNU gettext tools that support
-Rust installed, run:
+| Source phrase | Rust helper |
+| --- | --- |
+| Label | `gettext(locale, "English text")` |
+| Counted phrase | `ngettext(locale, "Singular", "Plural", count)` |
+| Context-specific label | `pgettext(locale, "lyrics", "Follow")` |
+| Label stored in a table | `i18n::mark("English text")` |
+
+Explain named placeholders in `// Translators:` comments. Add new source files to
+`assets/i18n/POTFILES`. With GNU gettext tools that support Rust, run:
 
 ```sh
 .github/scripts/update-translations.sh
@@ -98,32 +65,14 @@ Rust installed, run:
 cargo test --locked --test localization
 ```
 
-The update command extracts the template with `xgettext` and merges it into
-existing PO files with `msgmerge`. The check command verifies the template and
-uses `msgfmt` to check catalog syntax and marked format placeholders. The
-localization tests also check that every translated phrase preserves its named
-placeholders, including phrases filled by string replacement. Submit changed
-PO files and the template, together with any required source changes. Generated
-Rust catalogs stay in Cargo's build directory and are not committed.
-
-Normal application builds need no external gettext tools. The build validates
-the PO files and compiles their translations and plural expressions to Rust.
-Missing, empty, fuzzy, or incomplete plural entries fall back to the full English
-phrase, so a catalogue can be published before it is complete. The localization
-test requires completeness only of catalogues that claim it (currently
-Spanish); every catalogue must keep the placeholders of what it translates. Each locale's `Plural-Forms` header determines its plural choices;
-languages are not restricted to two forms.
+Commit the updated `assets/i18n/odea.pot` and PO files. Cargo compiles catalogs
+without external gettext tools. Empty, fuzzy or incomplete entries fall back to
+English. Each catalog's `Plural-Forms` header determines its plural choices.
+The localization tests check placeholders and require all 13 listed catalogs to be complete.
 
 ## Another language or a correction
 
-Create another PO from the template using your editor's new-translation command,
-or `msginit`. Set its language and plural rules and translate what you can.
-A maintainer must also register the locale in the app, including how system
-language tags map to it, and preview it before it becomes available. Adding a
-PO alone does not add a language to the Settings list.
-
-Use the [translation problem form](https://github.com/nizarcan/odea-desktop/issues/new?template=translation.yml)
-for incorrect wording, missing translations or text that does not fit. Each
-report gets its own issue. Include the language, version, affected control, and
-the text you see; a suggested correction is welcome. The catalog headers link
-to this form too.
+Create a PO from the template using `msginit` or your editor. Set the language
+and plural rules, register the locale and regional mappings in the app, then
+preview it. For corrections, include the language, version, control, current
+wording and suggested replacement in your report or pull request.

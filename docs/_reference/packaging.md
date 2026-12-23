@@ -1,36 +1,46 @@
 ---
 title: Release packaging
-description: Shared packaging automation and application-specific release definitions.
+description: Package formats, platform requirements and validation for desktop releases.
 nav_order: 20
 ---
 
-Odea keeps release asset definitions, nFPM configuration and the Homebrew
-template in `native-packages.yaml` and `packaging/`. Common automation comes from the pinned
-[native-packages](https://github.com/crmne/native-packages) gem, installed with `gem install native-packages --version 0.8.1`.
+The desktop release workflow builds packages for Linux, macOS and Windows.
+See [Build Odea](../_guide/download.md) for availability and installation.
 
-Stable releases build the existing Linux, macOS and Windows artifacts first.
-The shared packaging workflow then verifies their published checksums and attaches
-Linux DEB/RPM packages and a recipe archive. Homebrew publication requires its
-configured repository variable and secret. Pull requests run packaging
-source checks. Installation checks for published builds cover
-Ubuntu 24.04, Debian 13, Fedora 41 and current Fedora on amd64 and arm64, including
-the GUI libraries loaded at runtime. They do not exercise desktop rendering or
-Navidrome playback. Release checks run after the packages are attached.
+## Outputs and identities
 
-Native Linux packages install `odea.desktop` and `odea.svg`. Flatpak uses
-`io.github.nizarcan.Odea` for the launcher, icon and window class. Only
-Odea releases can supply the binary for these packages.
+| Output | Details |
+| --- | --- |
+| Linux | DEB, RPM and AppImage for amd64 and arm64. Packages install `odea`, `odea.desktop` and `odea.svg`; Linux release runners are pinned to Ubuntu 24.04 (glibc 2.39), and native packages target Ubuntu 24.04 / Debian 13 and newer and Fedora 41 and newer. |
+| macOS | Universal DMG built with `packaging/macos/dmg.rb`; app ID `io.github.nizarcan.Odea`. |
+| Windows | Unsigned portable ZIP and Inno Setup installer for x64 and ARM64; ARM64 still needs native testing. |
+| Homebrew | `Casks/odea.rb` in `nizarcan/homebrew-tap`, generated from `packaging/homebrew/odea.rb.in`; publication requires the configured repository variable and secret. |
+| Flatpak | Optional bundle from the release workflow using app ID `io.github.nizarcan.Odea` for launcher, icon and window class. There is no AUR package or Flathub listing. |
 
-The application retains its Flatpak manifests, macOS bundle/signing configuration
-and Windows installer configuration. nFPM does not replace these platform tools.
-See the repository's [maintainer packaging guide](https://github.com/nizarcan/odea-desktop/blob/main/PACKAGING.md)
-for commands and the shared tool's [platform coverage](https://github.com/crmne/native-packages/blob/main/docs/platforms.md)
-for the boundaries.
+Odea [installs separately](renaming.md). Packages use only Odea binaries.
+Historical packages serve as fixtures for coexistence tests.
 
-Linux and macOS share `native-packages.yaml`. The Linux workflow selects its two
-architecture targets after release assets exist. The native Mac job selects
-`macos-universal` with `--defer-recipes`, so it can package the app before the
-Homebrew download exists, without requiring Linux inputs.
-Complete Apple CI secrets
-enable shared signing, notarization and ticket validation automatically before
-checksums are written. Earlier downloads retain their original signing status.
+## Release flow
+
+1. Platform jobs build the binaries, Mac bundle, Windows installer and optional Flatpak.
+   The `macos-universal` target defers Homebrew recipes until the DMG is available.
+2. The [Mac signing mode](https://github.com/nizarcan/odea-desktop/blob/main/docs/maintainers/macos-signing.md)
+   determines whether the job notarizes the DMG and validates Apple's ticket.
+3. The release job signs and verifies the checksum manifest before publishing.
+4. On stable releases, packaging verifies published checksums, builds Linux packages
+   and attaches them with separate checksums and a recipe archive.
+
+Pull requests run source checks only. The [package definitions](https://github.com/nizarcan/odea-desktop/blob/main/native-packages.yaml)
+pin [native-packages](https://github.com/crmne/native-packages/tree/v0.8.1) and nFPM.
+List runtime-loaded GUI libraries explicitly because ELF inspection sees only linked dependencies.
+
+## Validation
+
+- Linux: Ubuntu 24.04, Debian 13, Fedora 41 and current Fedora on amd64 and arm64.
+  Each check installs an upstream 0.8.0 fixture alongside Odea and checks runtime libraries.
+- macOS: install the generated Homebrew cask and verify the signature.
+- Release installation checks run after attachment. Test rendering and Navidrome playback separately.
+
+See the [maintainer packaging guide](https://github.com/nizarcan/odea-desktop/blob/main/docs/maintainers/packaging.md)
+for local checks and the [release checklist](https://github.com/nizarcan/odea-desktop/blob/main/packaging/RELEASING.md)
+for signing and publication.

@@ -1,101 +1,71 @@
 ---
-title: Command Line
-description: Control the running Odea and read what is playing.
+title: Command line
+description: Control Odea from a terminal, a status bar or a keyboard shortcut.
 nav_order: 7
 ---
 
-The `odea` command controls a running instance of Odea. It does
-not start a second player: each command reaches the open app, prints a reply
-when there is one, and exits. Use it from a terminal, a launcher such as
-Raycast, a status bar or a keyboard shortcut.
-
-Without a command, `odea` starts the app, or brings the running one
-forward.
-
-## Commands
-
-| Command | Effect |
-| --- | --- |
-| `play-pause` | Toggle playback |
-| `play`, `pause` | Resume or pause; does nothing if already in that state |
-| `next`, `previous` | Skip forward or back in the queue |
-| `seek SECONDS` | Seek relative to the current position; negative seeks back |
-| `seek-to SECONDS` | Seek to a position from the start of the song |
-| `volume PERCENT` | Set the volume, 0 to 100 |
-| `volume-up [PERCENT]`, `volume-down [PERCENT]` | Change the volume, by 10 unless given |
-| `mute` | Mute, or restore 70% when muted |
-| `shuffle [on\|off]` | Toggle shuffle, or set it |
-| `repeat [off\|context\|track]` | Cycle repeat, or set it. `context` repeats the album, playlist or queue |
-| `like` | Star the playing song on your Navidrome account, or unstar it |
-| `now-playing [--raw]` | Print the playing song |
-| `show` | Bring the window forward |
-
-`odea --help` and `odea COMMAND --help` list the same commands.
-
-A command exits with status 0 once the app has accepted it, and 1 when no
-Odea is running or the running one is too old to understand it. The app
-carries the command out as if you had used the matching control, so the window
-and media controls update at once.
-
-## Now playing
-
-```console
-$ odea now-playing
-▶ Dracula — Tame Impala  [0:11 / 3:25]
-```
-
-It prints `Nothing playing` when the queue is empty. For scripts, `--raw`
-prints one line of tab-separated fields, or `stopped` when nothing is loaded:
-
-| # | Field | Example |
-| --- | --- | --- |
-| 1 | state | `playing` or `paused` |
-| 2 | title | `Dracula` |
-| 3 | artists | `Tame Impala` |
-| 4 | album | `Deadbeat` |
-| 5 | position_ms | `12093` |
-| 6 | duration_ms | `205000` |
-| 7 | volume | `46`, percent |
-| 8 | shuffle | `true` or `false` |
-| 9 | repeat | `off`, `context` or `track` |
-| 10 | art_url | always empty |
-| 11 | saved | `true` when the song is starred |
-
-Tabs and newlines inside names are replaced with spaces, so each field is
-safe to split on tabs. New fields are only ever added at the end. `art_url`
-stays empty because a Navidrome cover link carries your account's request
-token. Versions through 0.2.2 printed a twelfth `device` field, always
-`This computer`, and always reported `saved` as `false`.
+Run `odea` to start the player or raise its window. Subcommands control an open instance.
 
 ```sh
+odea play-pause
+odea seek -15
 odea now-playing --raw | cut -f2,3
 ```
 
+## Commands
+
+Prefix each command with `odea`. Use `odea COMMAND --help` for argument details.
+
+| Command | Effect |
+| --- | --- |
+| `play-pause`, `play`, `pause` | Toggle, resume or pause |
+| `next`, `previous` | Move through the queue |
+| `seek SECONDS`, `seek-to SECONDS` | Move by a signed offset or to an absolute position |
+| `volume PERCENT` | Set volume from 0 to 100 |
+| `volume-up [PERCENT]`, `volume-down [PERCENT]` | Adjust by 1 to 100 points, default 10 |
+| `mute` | Mute or restore volume to 70% |
+| `shuffle [STATE]` | Toggle shuffle or set `on` or `off` |
+| `repeat [MODE]` | Cycle repeat or set `off`, `context` (album, playlist or queue) or `track` |
+| `like` | Toggle the current song's star on Navidrome |
+| `now-playing [--raw]` | Print the current track |
+| `show` | Bring the window forward |
+| `reload-themes` | Rescan [custom themes](settings-and-files.md#custom-themes) |
+
+Exit status `0` means the player accepted the command. Status `1` means Odea
+is closed or the running version could not handle the request.
+
+## Now playing
+
+`odea now-playing` prints a song summary or `Nothing playing`. With `--raw`,
+an empty player prints `stopped`. Otherwise the output is one tab-separated line:
+
+| Column | Field | Values |
+| --- | --- | --- |
+| 1 | `state` | `playing` or `paused` |
+| 2, 3, 4 | `title`, `artists`, `album` | Tabs and newlines replaced with spaces |
+| 5, 6 | `position_ms`, `duration_ms` | Milliseconds |
+| 7 | `volume` | Percent |
+| 8 | `shuffle` | `true` or `false` |
+| 9 | `repeat` | `off`, `context` or `track` |
+| 10 | `art_url` | Empty to keep the cover request token private |
+| 11 | `saved` | `true` for a starred song, otherwise `false` |
+
+Read fields by position. New fields are appended. Versions through 0.2.2
+included a twelfth `device` field and always returned `false` for `saved`.
+
 ## Platforms
 
-**macOS and Windows.** The app listens on loopback port 47164 for control
-commands; nothing outside this computer can reach it. Every request and reply
-is a single line that starts with `odea:`. This is also how a second
-launch brings the first window forward. On Windows, use `odea.exe` from
-the folder Odea was installed in.
+- **macOS:** the Homebrew cask links `odea`. For a bundle in `/Applications`,
+  run `make install-cli` from the checkout or link the executable yourself:
 
-On macOS the command is the app's own executable,
-`/Applications/Odea.app/Contents/MacOS/Odea`. The Homebrew cask links
-it as `odea` on your PATH. With the app from the disk image or
-`make install`, run `make install-cli` from a checkout to link it into
-`~/.local/bin`, or link it yourself:
+  ```sh
+  mkdir -p ~/.local/bin
+  ln -s /Applications/Odea.app/Contents/MacOS/Odea ~/.local/bin/odea
+  ```
 
-```sh
-ln -s /Applications/Odea.app/Contents/MacOS/Odea ~/.local/bin/odea
-```
-
-The link follows the app through updates, since they replace the bundle in
-place.
-
-**Linux.** The command reaches the app on the session bus, through the
-`Control` method of `io.github.nizarcan.Odea.Instance` at
-`/io/github/nizarcan/Odea/Instance`. It takes the same verb a socket
-request carries, without the `odea:` prefix, and returns the same reply
-line. The app is also the MPRIS player `odea`, so desktop media keys and
-`playerctl --player=odea` work alongside it. In the Flatpak, run
-`flatpak run io.github.nizarcan.Odea now-playing`.
+- **Windows:** run `odea.exe` from the installation folder. Windows and macOS
+  use loopback TCP port `47164`. Each request and reply is one line prefixed with `odea:`.
+- **Linux:** the session bus method `io.github.nizarcan.Odea.Instance.Control`
+  at `/io/github/nizarcan/Odea/Instance` accepts the same verb without the prefix.
+  Media keys and `playerctl --player=odea` use MPRIS.
+- **Flatpak:** use `flatpak run io.github.nizarcan.Odea now-playing`.

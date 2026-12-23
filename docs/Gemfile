@@ -3,6 +3,7 @@ source "https://rubygems.org"
 gem "jekyll", "~> 4.4"
 gem "webrick", "~> 1.9"
 gem "jekyll-vitepress-theme"
+gem "jekyll-relative-links", "~> 0.9.2"
 
 # Keep links to guides published under the previous app name working.
 gem "jekyll-redirect-from", "~> 0.16"

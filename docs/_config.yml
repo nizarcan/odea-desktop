@@ -1,5 +1,5 @@
 title: Odea
-description: A fast, lightweight Navidrome app for Linux, macOS, and Windows.
+description: A native Navidrome music player for Linux, macOS, and Windows.
 lang: en-US
 timezone: Europe/Berlin
 url: https://nizarcan.github.io
@@ -77,7 +77,7 @@ jekyll_vitepress:
   footer:
     enabled: true
     show_on_docs: false
-    message: Native Navidrome client. Built on the upstream native Rust foundation.
+    message: Odea for Linux, macOS, and Windows.
     copyright: MIT license. Original work by Carmine Paolino and contributors.
   doc_footer:
     enabled: true
@@ -99,13 +99,18 @@ jekyll_vitepress:
 
 plugins:
   - jekyll-redirect-from
+  - jekyll-relative-links
   - jekyll-vitepress-theme
+
+relative_links:
+  collections: true
 
 exclude:
   - _site
   - .jekyll-cache
   - .sass-cache
   - .bundle
+  - maintainers
   - vendor
   - Gemfile
   - Gemfile.lock

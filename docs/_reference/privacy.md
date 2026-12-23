@@ -1,155 +1,79 @@
 ---
 title: Privacy
-description: What the current Navidrome client stores and sends.
+description: Outbound requests, local data, retention and sign-out effects.
 nav_order: 4
 ---
 
-Odea has no analytics, telemetry, advertising or hosted service. In normal
-use it contacts only the Navidrome server you configure, using your system
-HTTP proxy settings. Sign-in and playback use `ping`, `getAlbumList2`,
-`getAlbum`, `getCoverArt` and `stream`. Searching sends the term to `search3`
-and matches playlist names locally using `getPlaylists`. Opening an artist or
-playlist requests its contents with `getArtist` or `getPlaylist`. The artist
-page also requests the expanded album's tracks and asks your Navidrome server
-for a biography and similar artists with `getArtistInfo2`. Navidrome may use
-the external metadata integrations configured by your server administrator.
-Odea loads artist images through your server's `getCoverArt` endpoint.
-Odea reads your favorites with `getStarred2` and sends `star` or `unstar`
-with the selected item ID to your server. Favorites and ratings are independent. Their latest intended values and completed
-listens are saved in an account-scoped local sync journal, then sent on reconnect.
-Settings > Sync shows pending changes and offers Retry or Dismiss.
-**Scrobble to Navidrome** is enabled by default and can be switched off in Settings.
-It sends song IDs and playback start timestamps to your server's `scrobble` endpoint
-for now playing and qualifying listens. It counts consumed audio, excluding pauses,
-buffering and seek jumps. Your server may forward reports to external scrobbling
-services you configured there. Odea makes no direct connection to those services.
-Disabling stops new reports and pauses pending completed listens. Now-playing
-notices stay ephemeral. An uncertain completed listen is retained for review and
-never automatically resent, since the server may already have counted it.
-The local queue is checkpointed in `navidrome-session.json` in the state directory
-and deleted on sign-out. It contains opaque song/album/playlist IDs, occurrence
-order, playback position, modes and a hash identifying the server and username.
-It contains no passwords, signed URLs or audio. After that account signs in,
-`getSong` validates saved songs and `getAlbum` resolves pending additions.
-Playback restores paused. Adding an album also reads `getAlbum`; no server play
-queue is read or saved.
-Optional **Autoplay** is off by default. It requests up to 20 random songs from
-your configured server through `getRandomSongs`, choosing at most one suggestion
-when the queue is about to end. It makes no request to an external music service.
-Clear, disabling it, replacing playback or changing accounts cancels the refill.
-The preference is saved in `navidrome.json`; suggested queue entries retain their
-origin in the same local checkpoint described above. Song, album and artist
-exclusions are local rules in `navidrome.json`, keyed by a hash of the server and
-username. They contain opaque IDs and short names, persist across sign-out and
-are never sent to the server. Settings lists and removes rules for the current
-account. Exclusions filter the existing random sample; they cause no additional
-metadata lookup or external request.
-Sign-in checks `getOpenSubsonicExtensions` using a shared client cache. Streaming
-quality choices are saved with the current account in `navidrome.json`. Choosing
-MP3 may send a decoder profile, requested bitrate and song ID to
-`getTranscodeDecision`, then its opaque token and playback offset to
-`getTranscodeStream`. Legacy servers receive `format`, `maxBitRate` and supported
-`timeOffset` parameters on `stream`. These requests go only to your server; tokens
-and authenticated URLs are never persisted. Converted audio uses bounded forward
-reading instead of byte ranges. No third-party transcoding service is contacted.
-Opening Lyrics reuses `getOpenSubsonicExtensions` for the authenticated client.
-When `songLyrics` version 1 is supported, `getLyricsBySongId` receives the opaque
-song ID. Version 2 adds `enhanced=true` for word timestamps. Legacy servers use
-`getLyrics` with the artist and title instead. These requests go to the configured
-server. Its administrator controls any server-side
-external lyric integrations. The current song's lyrics stay only in memory; closing
-the panel cancels its lookup, and sign-out clears the document and capability cache.
-**Use LRCLIB for missing lyrics** is off by default. When explicitly enabled in
-Settings, a missing server result can trigger a direct HTTPS request to
-`lrclib.net/api/get`. It sends only the recording's artist, title, album and duration,
-plus Odea's name/version and project URL as the client identifier. LRCLIB also
-receives the connection's IP address. No Navidrome URL, account, credentials, song
-IDs, audio or artwork are sent. The configured proxy policy applies. Redirects
-are refused. No provider lookup runs for a server hit or server error. Disabling
-the setting cancels pending lookups and removes external lyrics immediately.
-Provider lyrics remain in memory only and are never uploaded or published by Odea.
+Odea has no analytics, telemetry, advertising or hosted service. It contacts your Navidrome server and, only when you enable it, LRCLIB.
 
-Track details displays metadata already received from your server and observations
-from the local decoder and configured output stream. Opening it makes no additional
-network request and does not expose authenticated URLs, credentials or file paths.
-Its selected-song snapshot stays in memory until dismissal or sign-out.
+## Outbound requests
 
-Creating a lyric image holds the selected song's lyric document and cached cover
-in memory while you edit. Rendering uses the native text layout and makes no
-network requests. Copy writes the PNG to the system clipboard and reads it back
-to check that the copy succeeded. Save writes a PNG only to the path you choose.
-An already-open draft stays intact if playback changes or lyric lookup is disabled.
-Closing the selection or signing out discards the draft. Exported files and copied
-images remain under your control.
+| Destination | When | Data and rules |
+| --- | --- | --- |
+| Your Navidrome server | Sign-in and every server feature | [OpenSubsonic calls by task](how-it-connects.md#contracts-by-task) |
+| Your server's external integrations | Controlled by your server administrator | Navidrome may forward metadata, artwork or scrobble reports to services configured on that server. Odea makes no direct connection to those services. |
+| LRCLIB (`lrclib.net/api/get`) | Only when **Use LRCLIB for missing lyrics** is explicitly enabled and your server has no lyrics | Sends artist, title, album, duration, Odea name/version and project URL; LRCLIB also receives your IP address. No Navidrome URL, account, credentials, song IDs, audio or artwork are sent. |
+| System proxy | When configured on your computer | Odea uses system proxy settings (environment variables, plus OS proxy settings on macOS and Windows) for server, stream, download and LRCLIB requests. Odea has no separate proxy screen. |
 
-The [command line](/command-line/) reaches the running app only from this
-computer: a loopback port on macOS and Windows, your session D-Bus on Linux.
-Through it, local programs can read the playing song's title, artist, album,
-position, volume, modes and starred state, and send the same controls. On
-macOS and Windows that includes programs of other accounts signed in to the
-same computer. The reply carries no IDs, URLs, credentials or tokens.
+- Core calls include `ping`, `getAlbumList2`, `getAlbum`, `getSong`, `getCoverArt`, `stream`, `search3`, `getPlaylists`,
+  `getPlaylist`, `getStarred2`, `star`/`unstar`, `getArtist`, `getArtistInfo2`, `setRating` and `scrobble`; requests carry IDs, search
+  terms, ratings, scrobble timestamps and other operation parameters as needed.
+- Subsonic authentication sends your username, a fresh random salt and a token derived from your password with every request. Odea accepts
+  HTTP or HTTPS, but only HTTPS protects those parameters in transit; plain HTTP exposes them. Authenticated URLs are never stored in
+  metadata, preferences, caches or media metadata.
+- Playback quality negotiation sends the song ID, client decoder profile (including platform name) and requested bitrate to your server;
+  converted streams receive an opaque token and source offset only from your server. Tokens and authenticated URLs are never persisted.
+- Odea refuses HTTP redirects, including on streams and downloads, and app errors omit request URLs and untrusted server error text. Server
+  and proxy access logs are controlled by their administrators and may record request URLs.
+- Odea does not contact another music service, download web fonts, fetch external emoji or run an automatic update check. Local preferences,
+  logs and queue files stay on this computer in the [settings and files](settings-and-files.md) profile.
 
-It does not contact Spotify, download
-web fonts, fetch external emoji or check for updates.
+## Local data
 
-Subsonic authentication sends your username, a new random salt and a token
-derived from your password for each request. HTTPS protects requests in
-transit. Authenticated URLs are never stored in metadata, desktop media
-metadata or ordinary preferences. App errors omit request URLs and untrusted
-server error text. HTTP redirects are not followed. Server and proxy access
-logs are controlled by the server administrator and may record request URLs.
+- **Saved login:** server URL, username and password as one grant in the system credential store (Keychain, Credential Manager or Secret Service).
+  Sign-out deletes it; a non-secret revocation marker under state `credential-storage/` prevents restoration if deletion fails.
+- **`navidrome.json`** in the config directory: server base URL, username, recent collections (up to 100), Home history (at most 24 collections and 24
+  artists, each field up to 1 KiB), up to 10 submitted search terms per server and account, streaming quality, autoplay preference and
+  account-keyed exclusions, audio-cache setting and mirrored legacy playback fields.
+- **`settings.json`** in the config directory: interface, library/view, volume, EQ, scrobbling and LRCLIB opt-in settings. Preferences are written
+  atomically by a backend worker. Current versions never write passwords, tokens or authenticated URLs to either preferences file; a legacy
+  plaintext proxy password field is dropped on the next settings save.
+- **Autoplay exclusions:** stored inside `navidrome.json`, keyed by a hash of server and username. At most 2,000 rules across 32 accounts, with 1 KiB IDs and 256-byte labels;
+  over-limit rules are rejected without changing existing rules, and older profiles start with none.
+- **Queue checkpoint:** `navidrome-session.json` in the state directory holds opaque song, album and playlist IDs, occurrence order, origin of automatic entries, position, modes
+  and a hash of the normalized server and username. No passwords, signed URLs or audio. After sign-in the matching snapshot is validated
+  with `getAlbum` or `getPlaylist` and `getSong`; sign-out deletes it.
+- **Sync journal:** state `sync/<account hash>.json` and its `.json.favorites` sibling hold pending values, small item metadata, original listen timestamps, up to 10,000 cached favorites and
+  10,000 recently confirmed ratings. Up to 10,000 pending entries; each file is capped at 16 MiB. Retained across sign-out and never reused
+  by another account.
+- **Stream cache:** cache directory `streams/` holds disposable 256 KiB audio blocks and a SHA-256 digest index under hashed account, server, song, format,
+  quality and offset keys. Off by default; 1 GiB default limit, 128 MiB to 8 GiB. Entries older than seven days are discarded on startup or
+  next use. Retained across sign-out but not reusable by another account.
+- **Explicit downloads:** state `downloads/<account hash>/` holds selected metadata, ordered selections, completion records and audio files. Manifest limited to 16 MiB, 1,000
+  selections and 10,000 tracks; each file is limited to 8 GiB. Persist until removed, including after sign-out.
+- **Artwork:** memory only. Bounded decoded and preview caches cleared on sign-out; exported files are written only to the path you choose.
+- **Logs:** state `odea.log` holds startup diagnostics and errors without passwords or authentication responses and is replaced on each launch. Local
+  development and QA artifacts are not part of distributed builds.
 
-After a successful sign-in, the server URL, username and password are saved
-together in the system credential store: Keychain on macOS, Credential Manager
-on Windows, or Secret Service on Linux. Odea restores this login at startup
-and contacts that server automatically. If storage is unavailable, the password
-remains in memory for the session and Odea reports the storage failure.
-Preferences contain the server base URL, username, theme, volume, equalizer
-settings and up to 100 recently played album identifiers, but never the password.
-The recent album order stays on this computer in `navidrome.json`, survives
-restarts and is cleared when a different server or account signs in successfully.
-The same file keeps the ten most recent submitted search terms separately for
-each server and username. You can remove individual terms from the search page.
-Home keeps metadata for at most 24 recently played collections and 24 artists in
-the same account-scoped file: opaque IDs, names, secondary labels and cover IDs.
-Each field is limited to 1 KiB. No audio, artwork bytes or authenticated URLs are
-saved with this history. Playback updates it locally; no listening report is sent.
-Opening Home reads playlists with the existing `getPlaylists` request and loads
-visible artwork through the same bounded cache as Albums.
+## Sign-out, offline and retention
 
-Sign-out disables automatic sign-in, deletes the saved login, stops playback
-and clears the active account, library and artwork from memory. A non-secret
-revocation marker prevents restoration if the system store cannot delete the
-password; a message reports that failure. Canceled in-flight audio reads may
-take up to their 15-second request deadline to release their session reference.
-Upstream Spotify profiles and credentials are not migrated.
-
-Artwork is bounded in memory. Recently viewed covers retain downloaded bytes
-and small previews for local restoration when scrolling back; they are cleared
-on sign-out and are not written to disk. Original stream input downloads up to 4 MiB ahead in
-256 KiB byte ranges per occurrence, plus the current block and one in-flight
-request. At most the playing occurrence and one queued successor are downloaded.
-Pausing cancels the prepared successor while allowing the playing track's bounded
-reserve to fill. Queue edits cancel obsolete preparation; stopping or signing out cancels further
-downloads and discards buffered audio. An in-flight request retains its existing
-15-second deadline.
-Audio cache in Settings is off by default. When enabled, streamed bytes and
-range/digest metadata remain in the cache directory under hashed account, server,
-song, format and quality keys. No signed URLs, credentials or tokens are saved.
-The default limit is 1 GiB, adjustable from 128 MiB to 8 GiB. Least recently used
-inactive entries leave first; entries expire after seven days when next accessed
-or on startup. Clear and disabling remove inactive entries immediately and active
-files when playback releases them, preserving play and seek. Sign-out retains
-cached bytes, but other accounts cannot reuse them. Cache hits avoid audio requests;
-server capability and transcoding negotiation can still contact the server.
-
-Explicit downloads use separate state storage, persist until removed and never
-count toward this cache budget. Download manifests contain song and collection
-metadata. Offline playback uses only verified downloads, never partial cache data.
-Both stores contain unencrypted media protected by your OS account. The sync journal
-also persists across sign-out and holds item metadata, intended edits and original
-listen timestamps without credentials. See [How it connects](/reference/how-it-connects/)
-for bounds and cleanup details.
-
-The local log records startup diagnostics,
-not passwords or authentication responses. Local development tools and QA artifacts are not part of the distributed app.
+- Sign-out disables automatic sign-in, deletes the saved login (or leaves the revocation marker if deletion fails and reports that failure),
+  stops playback and clears the active account, library and artwork from memory.
+- Queue restoration is deleted on sign-out. [Sync and scrobbling](sync-and-scrobbling.md) journal work, [autoplay](queue-autoplay.md) exclusions, [stream-cache](stream-cache.md) bytes and [downloads](explicit-downloads.md) persist with account-scoping so another
+  account cannot reuse them.
+- Recent collections and Home history stay on this computer across restarts and reset when a different server or account signs in
+  successfully. Saved search terms stay separate per server and account, up to 10, until removed on the search page. Playback updates Home
+  and recent history locally; this history is not sent as a listening report.
+- Canceled in-flight audio reads can take up to their 15-second deadline to release their session reference. **Use LRCLIB for missing lyrics** cancels pending lookups
+  when disabled and removes provider lyrics immediately.
+- Closing the track-details modal or signing out discards its in-memory snapshot. Closing a lyric-image preview returns to the selection;
+  Cancel, closing the Lyrics panel or signing out discards the draft. Lyrics stay in memory until song change or sign-out, and Odea never
+  uploads or publishes them.
+- Explicit offline mode sends no requests. Offline playback uses only ready downloads, never partial downloads or stream-cache data, and
+  artwork and lyrics are not downloaded. Reconnecting restores the saved sign-in flow.
+- The [command line](command-line.md) reaches a running app only from this computer: a loopback socket on macOS and Windows or the session D-Bus on Linux. Local
+  programs can read title, artist, album, position, volume, modes and starred state and send the same controls. On macOS and Windows this
+  includes other local accounts. Replies contain no IDs, URLs, credentials or tokens. On Linux the MPRIS media interface also publishes the
+  track URI containing the opaque song ID, never an authenticated URL.
+- Your OS account protects locally stored audio, downloads and journal files. Odea leaves these files unencrypted.
+  The sync journal and cache contain no credentials or signed URLs.

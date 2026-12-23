@@ -1,63 +1,56 @@
 ---
-title: Settings and Files
-description: Preferences used by the Navidrome build.
+title: Settings and files
+description: Find preferences, logs, downloads and themes on each platform.
 nav_order: 3
 ---
 
-Odea uses its own `odea` config, state and cache directories via the
-platform directory conventions (XDG on Linux; `io.github.nizarcan.odea`
-under Application Support/Caches on macOS, and `nizarcan/odea` under
-the appropriate AppData directories on Windows). The profile is separate from the upstream application.
+Odea stores preferences, playback state and cached audio in a [separate profile](renaming.md).
 
-`navidrome.json` in the config directory stores the server URL, username,
-legacy light/dark preference, volume, EQ enablement, preamp and ten band levels. It contains
-no password or authenticated stream/artwork URL. It also keeps up to ten recent submitted searches per server
-and username. Changes are written atomically
-on a background worker. Window geometry is stored by the native shell in its
-own Odea profile. Logs use the state directory's `odea.log`, including
-window startup errors when a display or graphics device is unavailable.
+## File locations
 
-`settings.json` keeps the original interface preferences: system/light/dark or
-custom theme, language, zoom, sidebar layout, player-bar visualization,
-volume, EQ and the `lrclib_lyrics` opt-in (false for existing profiles). Its playback preferences take precedence on startup; older
-profiles containing only `navidrome.json` remain readable. Custom JSON themes
-live in the config directory's `themes/` folder. Both settings files are written
-atomically on the background worker and contain no password. Unknown historical settings are retained as data, and automatic update checks remain disabled.
+| Platform | Configuration | State | Cache |
+| --- | --- | --- | --- |
+| Linux | `~/.config/odea` | `~/.local/state/odea` | `~/.cache/odea` |
+| macOS | `~/Library/Application Support/io.github.nizarcan.odea` | Same as configuration | `~/Library/Caches/io.github.nizarcan.odea` |
+| Windows | `%APPDATA%\nizarcan\odea\config` | `%LOCALAPPDATA%\nizarcan\odea\data` | `%LOCALAPPDATA%\nizarcan\odea\cache` |
 
-`library_content` selects `albums`, `playlists` or `all` in the Library shelf.
-Older profiles default to albums. `library_sort` keeps independent orders for
-those three modes; All defaults to name order. The existing sidebar grid,
-compact-row and width preferences apply to every mode.
+Linux honors `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
+Flatpak uses its sandbox directories. Start with `odea.log` for window startup errors.
 
-`tracklist_style` chooses `compact`, `comfortable` or `artwork` rows. Older
-profiles with `tracklist_compact` load as Compact when it was true and
-Comfortable otherwise. The Artwork style adds each song's cover to playlists,
-song lists and downloads; album pages keep comfortable rows. A legacy
-`tracklist_compact` value is still written, true only for Compact, so an older
-version reads the same preference.
+| Directory | File or folder | Contents |
+| --- | --- | --- |
+| Configuration | `settings.json` | Theme, language, zoom, sidebar, visualizer, volume, EQ and opt-in `lrclib_lyrics` |
+| Configuration | `navidrome.json` | Server URL, username, recent activity, playback preferences and autoplay exclusions |
+| Configuration | `themes/` | Bundled and custom JSON palettes |
+| State | `odea.log`, `panic.log` | Current run and crash diagnostics |
+| State | `navidrome-session.json` | [Queue, track position and modes](queue.md), scoped to the server and account |
+| State | `downloads/`, `sync/` | [Saved music and pending changes](../_guide/offline.md) |
+| Cache | `streams/` | Optional streamed audio cache |
 
-A successful Navidrome login is stored separately in Keychain on macOS,
-Credential Manager on Windows, or Secret Service on Linux. The protected record
-contains the server URL, username and password together. Editing the server or
-username in the login form clears its password field. There is no plaintext
-fallback if the credential store is locked or unavailable.
+Settings are written atomically in the background. `settings.json` takes precedence
+over older volume, EQ and theme preferences in `navidrome.json`. The native shell
+stores window geometry separately. Automatic update checks are disabled.
 
-**Sign out** removes the saved login. Non-secret revocation markers under
-`credential-storage/` in the state directory prevent automatic sign-in even if
-the system store cannot delete the password immediately.
+## Library and sign-in
 
-Historical service caches and credentials are not imported. In-memory artwork and album metadata
-are cleared on sign-out. Preferences are local; queue checkpoints are described
-in [The queue's rules](/reference/queue/).
+- `library_content` selects `albums` (default), `playlists` or `all`. `library_sort`
+  stores an order per mode. Grid, compact rows and sidebar width apply to every mode.
+- `tracklist_style` selects `compact`, `comfortable` or `artwork`. The legacy
+  `tracklist_compact` flag remains readable and is true only for Compact.
+- Local history includes up to 100 recent album IDs, 24 Home collections,
+  24 Home artists and ten submitted searches per server and username.
+- Keychain, Credential Manager or Secret Service stores the server URL, username
+  and password together. There is no plaintext password fallback.
+- **Sign out** clears the session and in-memory artwork and forgets the login.
+  Markers in `credential-storage/` prevent automatic sign-in if credential removal
+  fails. See [Privacy](privacy.md) for retained data.
 
 ## Custom themes
 
-Select a palette under **Settings → Appearance → Theme**. The existing eight
-bundled palettes are installed as ordinary JSON files in `themes/`. The default,
-**Follow system**, uses the desktop's appearance. Explicit light, dark and custom
-choices are saved. **Open themes folder** opens the folder in your file manager.
-
-For your own palette, add a regular UTF-8 JSON file, for example `gruvbox.json`:
+Open **Settings → Appearance → Theme**. Choose **Follow system** (default),
+Light, Dark or a palette. **Open themes folder** shows the eight bundled palettes
+alongside your custom files.
+Create a UTF-8 file such as `gruvbox.json`:
 
 ```json
 {
@@ -72,14 +65,12 @@ For your own palette, add a regular UTF-8 JSON file, for example `gruvbox.json`:
 }
 ```
 
-`base` is `dark` or `light`. Omitted colors inherit that palette. Available keys
-are `window`, `panel`, `surface`, `surface_hover`, `surface_active`, `outline`,
-`text`, `secondary`, `dim`, `accent`, `accent_hover`, `on_accent`, `danger`,
-`warning`, `overlay` and `shadow`. Colors use `#RRGGBB` or `#RRGGBBAA`.
+Omitted colors inherit `dark` or `light`. Values use `#RRGGBB` or `#RRGGBBAA`.
+Other keys: `surface_hover`, `surface_active`, `outline`, `secondary`, `dim`,
+`accent_hover`, `on_accent`, `danger`, `warning`, `overlay` and `shadow`.
 
-Run `odea reload-themes` after editing a file while the app is open; Linux
-also watches the folder for changes. Scanning runs in the background. Files are
-limited to 64 KiB, with at most 128 JSON files and 512 folder entries. Invalid
-files are skipped. If the selected file disappears or becomes invalid, the last
-accepted palette remains visible and the Theme row explains the problem.
-Choosing a built-in theme clears that custom selection and its cache.
+Run `odea reload-themes` after edits. Linux also watches for changes.
+Limits: 64 KiB per file, 128 JSON files and 512 folder entries. Odea skips
+invalid files. If the selected palette disappears or fails validation, the Theme
+row explains the problem and the last accepted colors remain visible.
+Selecting a built-in theme clears the custom selection and its cached palette.
