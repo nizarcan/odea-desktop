@@ -1,18 +1,18 @@
-# Publishing Navifast
+# Publishing Odea
 
-The first candidate is `0.1.0-rc.1`. Navifast is maintained independently from
-Spotifast. Its version sequence, signatures, downloads, and app identity belong
-to this project. Keep the original MIT notices and README attribution.
+Odea is maintained independently from Spotifast. Its version
+sequence, signatures, downloads, and app identity belong to this project. Keep
+the original MIT notices and README attribution.
 
 ## One-time repository setup
 
-1. In GitHub Actions, enable workflows for `nizarcan/navifast` if necessary.
+1. In GitHub Actions, enable workflows for `nizarcan/odea-desktop` if necessary.
    Confirm that a push to `main` actually starts CI. All CI jobs, including
    Linux, Windows and macOS, must pass for the exact release commit.
 2. Create the `release-signing` environment in Settings → Environments. Limit
    deployment tags to `v*`, and require maintainer approval when available.
 3. Upload the project's Ed25519 private PEM key as the environment secret
-   `NAVIFAST_UPDATE_SIGNING_KEY`. Its public key is committed in
+   `ODEA_UPDATE_SIGNING_KEY`. Its public key is committed in
    `assets/update-public-key.hex`. Keep an encrypted backup in your secret
    manager. Never commit the private key or attach it to a release.
 4. Configure the `macos-signing` environment as described in
@@ -28,15 +28,15 @@ to this project. Keep the original MIT notices and README attribution.
    job repeats that check with the release binary. Check the portable ZIP and
    playback on a Windows desktop too; ARM64 still needs native testing.
 
-If the release key was generated during local preparation, it is in the
-ignored `.release-secrets/navifast-release-key.pem` with owner-only permissions.
-After creating the environment, upload it without displaying its contents:
+Use the existing key matching the committed public key. Set `KEY_FILE` to
+the path of the private PEM outside the repository. After creating the
+environment, upload it without displaying its contents:
 
 ```sh
 gh auth login
-gh secret set NAVIFAST_UPDATE_SIGNING_KEY \
-  --repo nizarcan/navifast --env release-signing \
-  < .release-secrets/navifast-release-key.pem
+gh secret set ODEA_UPDATE_SIGNING_KEY \
+  --repo nizarcan/odea-desktop --env release-signing \
+  < "$KEY_FILE"
 ```
 
 GitHub Pages is optional for publishing binaries. To deploy the documentation,
@@ -50,13 +50,13 @@ fresh output directory; the bundle script replaces its target app and the DMG
 script refuses to replace an existing disk image.
 
 ```sh
-cargo build --locked --release --bin navifast
+cargo build --locked --release --bin odea
 mkdir -p dist/v0.1.0-rc.1/macos-input
-bash packaging/macos/bundle.sh target/release/navifast \
-  dist/v0.1.0-rc.1/macos-input/Navifast.app 0.1.0-rc.1
+bash packaging/macos/bundle.sh target/release/odea \
+  dist/v0.1.0-rc.1/macos-input/Odea.app 0.1.0-rc.1
 cp README.md LICENSE dist/v0.1.0-rc.1/macos-input/
 ruby packaging/macos/dmg.rb dist/v0.1.0-rc.1/macos-input \
-  dist/v0.1.0-rc.1/navifast-v0.1.0-rc.1-aarch64-apple-darwin.dmg
+  dist/v0.1.0-rc.1/odea-v0.1.0-rc.1-aarch64-apple-darwin.dmg
 ```
 
 This local build contains only the host architecture. The release workflow
@@ -71,20 +71,21 @@ screenshots and unit tests do not replace playback against a real server.
 
 ## Publish after verification
 
-1. Update `Cargo.toml`, the matching Flatpak release entry, and `Cargo.lock`.
-   Write notes and capture a screenshot under `packaging/release-notes/vVERSION/`.
+1. Choose an unused version. Update both Cargo manifests, the matching Flatpak
+   release entry, and `Cargo.lock`. Write `packaging/release-notes/vVERSION.md`
+   and capture `packaging/release-notes/vVERSION/library.png`.
 2. Run the checks in CONTRIBUTING.md and `python3 packaging/check-release.py`.
    Commit and push the preparation to `main`. Wait for every CI job to pass.
    A release tag must point at that exact successful commit.
 3. When the update-signing secret and native validation are ready, tag and push:
 
    ```sh
-   git tag v0.1.0-rc.1
-   git push origin v0.1.0-rc.1
+    git tag "v${VERSION:?set VERSION first}"
+    git push origin "v$VERSION"
    ```
 
    If GitHub does not start the tag workflow, run it on that existing tag:
-   `gh workflow run release.yml --repo nizarcan/navifast --ref v0.1.0-rc.1`.
+   `gh workflow run release.yml --repo nizarcan/odea-desktop --ref "v$VERSION"`.
    Do not move or recreate the published tag to retry a build.
 
 4. Review the build results and approve `release-signing`. The release

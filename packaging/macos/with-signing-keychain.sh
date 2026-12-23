@@ -23,7 +23,7 @@ if [[ ! "$MACOS_SIGNING_IDENTITY" =~ ^[[:xdigit:]]{40}$ ]]; then
     exit 1
 fi
 
-work="$(mktemp -d "$RUNNER_TEMP/navifast-signing.XXXXXX")"
+work="$(mktemp -d "$RUNNER_TEMP/odea-signing.XXXXXX")"
 keychain="$work/signing.keychain-db"
 certificate="$work/certificate.pem"
 trusted=false

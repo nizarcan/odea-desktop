@@ -11,41 +11,40 @@ libraries:
     deb: libasound2t64
     rpm: alsa-lib
 nfpm:
-  name: navifast
-  maintainer: Navifast contributors
-  homepage: https://github.com/nizarcan/navifast
+  name: odea
+  maintainer: Odea contributors
+  homepage: https://github.com/nizarcan/odea-desktop
   description: A native Navidrome client
   license: MIT
   contents:
   # A glob source makes nFPM append its basename to the destination directory.
-  - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/navifast"
+  - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/odea"
     dst: "/usr/bin/"
     file_info:
       mode: 493
   - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/LICENSE"
-    dst: "/usr/share/licenses/navifast/"
+    dst: "/usr/share/licenses/odea/"
     file_info:
       mode: 420
   - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/README.md"
-    dst: "/usr/share/doc/navifast/"
+    dst: "/usr/share/doc/odea/"
     file_info:
       mode: 420
-  # Retain the input release's launcher identity: current builds use Navifast,
-  # while historical binaries still advertise the Fastpotify window class.
-  - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/packaging/applications/*.desktop"
+  # Require the exact Odea launcher and icon filenames in every payload.
+  - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/packaging/applications/odea.desktop"
     dst: "/usr/share/applications/"
     file_info:
       mode: 420
-  - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/packaging/icons/*.svg"
+  - src: "@PAYLOAD@/*-v@VERSION@-@TARGET@/packaging/icons/odea.svg"
     dst: "/usr/share/icons/hicolor/scalable/apps/"
     file_info:
       mode: 420
-  - src: contrib/omarchy/navifast.json.tpl
-    dst: /usr/share/navifast/omarchy/navifast.json.tpl
+  - src: contrib/omarchy/odea.json.tpl
+    dst: /usr/share/odea/omarchy/odea.json.tpl
     file_info:
       mode: 420
-  - src: contrib/omarchy/navifast-theme
-    dst: /usr/share/navifast/omarchy/navifast-theme
+  - src: contrib/omarchy/odea-theme
+    dst: /usr/share/odea/omarchy/odea-theme
     file_info:
       mode: 493
   overrides:
@@ -105,7 +104,7 @@ targets:
       local: dist/macos-input
     native:
       command: [ruby, packaging/macos/dmg.rb, '@PAYLOAD@', '@PACKAGE@']
-      output: 'navifast-@TAG@-macos-universal.dmg'
+      output: 'odea-@TAG@-macos-universal.dmg'
   linux-amd64:
     platform: linux
     arch: amd64
@@ -116,8 +115,8 @@ targets:
     - rpm
     - appimage
     input:
-      local: dist/navifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-      release_asset: navifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
+      local: dist/odea-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
+      release_asset: odea-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
   linux-arm64:
     platform: linux
     arch: arm64
@@ -128,27 +127,27 @@ targets:
     - rpm
     - appimage
     input:
-      local: dist/navifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
-      release_asset: navifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
+      local: dist/odea-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
+      release_asset: odea-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
 release:
-  repository: nizarcan/navifast
+  repository: nizarcan/odea-desktop
   prereleases: true
   checksums: checksums.txt
 assets:
   AMD64:
-    file: navifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
-    local: dist/navifast-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
+    file: odea-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
+    local: dist/odea-v@VERSION@-x86_64-unknown-linux-gnu.tar.gz
   ARM64:
-    file: navifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
-    local: dist/navifast-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
+    file: odea-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
+    local: dist/odea-v@VERSION@-aarch64-unknown-linux-gnu.tar.gz
   SOURCE:
-    file: navifast-v@VERSION@-source.tar.gz
-    local: dist/navifast-v@VERSION@-source.tar.gz
+    file: odea-v@VERSION@-source.tar.gz
+    local: dist/odea-v@VERSION@-source.tar.gz
   MACOS:
-    file: navifast-v@VERSION@-macos-universal.dmg
-    local: dist/navifast-v@VERSION@-macos-universal.dmg
+    file: odea-v@VERSION@-macos-universal.dmg
+    local: dist/odea-v@VERSION@-macos-universal.dmg
 templates:
-  homebrew/navifast.rb: packaging/homebrew/navifast.rb.in
+  homebrew/odea.rb: packaging/homebrew/odea.rb.in
 repositories:
   homebrew:
     url: https://github.com/nizarcan/homebrew-tap.git
@@ -156,8 +155,8 @@ repositories:
     branch: main
     package_path: Casks
     files:
-      homebrew/navifast.rb: Casks/navifast.rb
-    version_file: Casks/navifast.rb
+      homebrew/odea.rb: Casks/odea.rb
+    version_file: Casks/odea.rb
     version_pattern: version "([^"]+)"
     publish: push
 version_file: Cargo.toml

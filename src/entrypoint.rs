@@ -1,12 +1,10 @@
-// Shared by the Navifast command and its Fastpotify compatibility command.
-
 use crate::{app, logging, paths, single_instance, updates};
 
-use clap::{CommandFactory, FromArgMatches, Parser};
+use clap::Parser;
 
 /// A native Navidrome client.
 #[derive(Debug, Parser)]
-#[command(name = "navifast", version, about)]
+#[command(name = "odea", version, about)]
 struct Cli {
     /// A command for the running instance; without one, the app starts.
     #[command(subcommand)]
@@ -186,7 +184,7 @@ fn run_control(control: Control) -> i32 {
             print_line(&line)
         }
         Err(error) => {
-            eprintln!("Navifast is not running or does not support remote control: {error}");
+            eprintln!("Odea is not running or does not support remote control: {error}");
             1
         }
     }
@@ -194,7 +192,7 @@ fn run_control(control: Control) -> i32 {
 
 #[cfg(target_os = "linux")]
 const PULSEAUDIO_PROPERTIES: [(&str, &str); 2] = [
-    ("PULSE_PROP_application.name", "Navifast"),
+    ("PULSE_PROP_application.name", "Odea"),
     ("PULSE_PROP_stream.description", "Navidrome playback"),
 ];
 
@@ -264,34 +262,12 @@ pub fn run() -> Result<(), String> {
     // helper, which installs and exits; otherwise the receipt and error an
     // update relaunch carries are taken out of the arguments.
     let launch = updates::intercept();
-    // Follow the invoked command, including the Linux package's navifast
-    // symlink. Old updaters execute a file named fastpotify and require its
-    // original --version output; both commands otherwise start the same app.
-    let name = match launch
-        .arguments
-        .first()
-        .and_then(|arg| std::path::Path::new(arg).file_stem())
-        .and_then(|arg| arg.to_str())
-    {
-        Some(name) if name.eq_ignore_ascii_case("fastpotify") => "fastpotify",
-        _ => "navifast",
-    };
-    let cli = Cli::from_arg_matches(
-        &Cli::command()
-            .name(name)
-            .get_matches_from(&launch.arguments),
-    )
-    .unwrap_or_else(|error| error.exit());
-    // Demo mode invents plays, settings, and a signed-in account. Without a
-    // folder of its own it would write them into the real profile, where
-    // they would pass for the user's history and stop the next real launch
-    // from moving an older profile across.
+    let cli = Cli::parse_from(&launch.arguments);
+    // Keep simulated plays and credentials out of the listener's profile.
     #[cfg(feature = "navidrome-demo")]
     let cli = if cli.requests_demo() && cli.demo_data.is_none() {
         Cli {
-            demo_data: Some(
-                std::env::temp_dir().join(format!("navifast-demo-{}", std::process::id())),
-            ),
+            demo_data: Some(std::env::temp_dir().join(format!("odea-demo-{}", std::process::id()))),
             ..cli
         }
     } else {
@@ -364,8 +340,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_commands_accept_native_launches_and_controls() {
-        for name in ["navifast", "fastpotify"] {
+    fn native_launches_and_controls_work_with_platform_executable_names() {
+        for name in ["odea", "Odea", "odea.exe"] {
             assert!(Cli::try_parse_from([name]).unwrap().control.is_none());
             assert!(matches!(
                 Cli::try_parse_from([name, "next"]).unwrap().control,
@@ -381,9 +357,9 @@ mod tests {
     #[test]
     fn previews_request_the_native_demo() {
         for args in [
-            vec!["navifast", "--demo", "--demo-navidrome"],
-            vec!["navifast", "--demo"],
-            vec!["navifast", "--demo-shot", "screen.png"],
+            vec!["odea", "--demo", "--demo-navidrome"],
+            vec!["odea", "--demo"],
+            vec!["odea", "--demo-shot", "screen.png"],
         ] {
             assert!(Cli::try_parse_from(args).unwrap().requests_demo());
         }

@@ -1,0 +1,65 @@
+# Odea as a Flatpak, built from source: the manifest Flathub builds
+# from. The copy in the Flathub repository names a tag and its commit in
+# the source below and carries cargo-sources.json next to it; flathub.sh
+# writes both. For a local build, this one takes the checkout as it is:
+#
+#   flatpak-builder --user --install --force-clean build-dir \
+#       packaging/flatpak/io.github.nizarcan.Odea.yml
+#
+# The release workflow does not build from source twice: it packages the
+# binary the Linux job already built, through the bundle manifest beside
+# this one, whose finish-args are the same as these.
+id: io.github.nizarcan.Odea
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: odea
+finish-args:
+  # Wayland first, X11 when that is what there is.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Sound: PulseAudio, which PipeWire also answers.
+  - --socket=pulseaudio
+  # Navidrome API, original audio streaming, and
+  # mDNS for receivers on the network.
+  - --share=network
+  # The tray item, media keys and Now Playing over MPRIS, and the name the
+  # single instance is found by.
+  # Remember the Navidrome login in the desktop credential store.
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.mpris.MediaPlayer2.odea
+  - --own-name=io.github.nizarcan.Odea.Instance
+  # Older Flatpak versions leave XDG_STATE_HOME unset. Keep the fallback
+  # state directory (session, history, logs, and credential markers) durable.
+  - --persist=.local/state
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/odea/cargo
+modules:
+  - name: odea
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --verbose
+      - cargo --offline build --release --locked
+      - install -Dm755 target/release/odea /app/bin/odea
+      - install -Dm644 packaging/applications/odea.desktop /app/share/applications/io.github.nizarcan.Odea.desktop
+      - sed -i 's/^Icon=.*$/Icon=io.github.nizarcan.Odea/;s/^StartupWMClass=odea$/StartupWMClass=io.github.nizarcan.Odea/' /app/share/applications/io.github.nizarcan.Odea.desktop
+      - install -Dm644 packaging/icons/odea.svg /app/share/icons/hicolor/scalable/apps/io.github.nizarcan.Odea.svg
+      - install -Dm644 packaging/flatpak/io.github.nizarcan.Odea.metainfo.xml /app/share/metainfo/io.github.nizarcan.Odea.metainfo.xml
+      - install -Dm644 LICENSE /app/share/licenses/odea/LICENSE
+    sources:
+      - type: dir
+        path: ../..
+      # Supply the Odea metainfo when generating a manifest for a release tag.
+      - type: file
+        path: io.github.nizarcan.Odea.metainfo.xml
+        dest: packaging/flatpak
+      # Every crate the lockfile names, for the offline build; flathub.sh
+      # writes it with flatpak-cargo-generator.
+      - cargo-sources.json

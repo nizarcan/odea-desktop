@@ -4,9 +4,9 @@ description: Preferences used by the Navidrome build.
 nav_order: 3
 ---
 
-Navifast uses its own `navifast` config, state and cache directories via the
-platform directory conventions (XDG on Linux; `io.github.nizarcan.navifast`
-under Application Support/Caches on macOS, and `nizarcan/navifast` under
+Odea uses its own `odea` config, state and cache directories via the
+platform directory conventions (XDG on Linux; `io.github.nizarcan.odea`
+under Application Support/Caches on macOS, and `nizarcan/odea` under
 the appropriate AppData directories on Windows). The profile is separate from the upstream application.
 
 `navidrome.json` in the config directory stores the server URL, username,
@@ -14,7 +14,7 @@ legacy light/dark preference, volume, EQ enablement, preamp and ten band levels.
 no password or authenticated stream/artwork URL. It also keeps up to ten recent submitted searches per server
 and username. Changes are written atomically
 on a background worker. Window geometry is stored by the native shell in its
-own Navifast profile. Logs use the state directory's `navifast.log`, including
+own Odea profile. Logs use the state directory's `odea.log`, including
 window startup errors when a display or graphics device is unavailable.
 
 `settings.json` keeps the original interface preferences: system/light/dark or
@@ -77,7 +77,7 @@ are `window`, `panel`, `surface`, `surface_hover`, `surface_active`, `outline`,
 `text`, `secondary`, `dim`, `accent`, `accent_hover`, `on_accent`, `danger`,
 `warning`, `overlay` and `shadow`. Colors use `#RRGGBB` or `#RRGGBBAA`.
 
-Run `navifast reload-themes` after editing a file while the app is open; Linux
+Run `odea reload-themes` after editing a file while the app is open; Linux
 also watches the folder for changes. Scanning runs in the background. Files are
 limited to 64 KiB, with at most 128 JSON files and 512 folder entries. Invalid
 files are skipped. If the selected file disappears or becomes invalid, the last

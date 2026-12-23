@@ -5,21 +5,18 @@ it pins the shared CLI and nFPM versions and declares Linux amd64/arm64 inputs,
 DEB/RPM/AppImage contents, dependencies, recipe templates and downstream repositories.
 Application assets and native recipes stay in `packaging/`.
 
-The app and Linux packages use the original vinyl mark in
-`packaging/icons/navifast.svg`. After editing it, run
+The app and Linux packages use the Odea dial in
+`packaging/icons/odea.svg`. After editing it, run
 `cargo run --locked --example app_icon` to regenerate the macOS PNG and Windows
-ICO. The macOS bundle converts the PNG to ICNS. The monochrome menu-bar version
-is `assets/navifast-tray.svg`.
+ICO. The macOS bundle converts the PNG to ICNS.
 
-Navifast publishes GitHub release downloads and a Homebrew cask. There is no
-AUR package or Flathub listing. The recipes use Navifast names and the
-application ID `io.github.nizarcan.Navifast`.
+Odea publishes GitHub release downloads and a Homebrew cask. There is no
+AUR package or Flathub listing. The recipes use Odea names and the
+application ID `io.github.nizarcan.Odea`.
 
-Install Navifast alongside the upstream app. Current packages install only
-`navifast`, its launcher and its icon, and do not replace the upstream package,
-claim its command name or migrate its Spotify profile. The Cargo compatibility
-binary and older payload fixtures remain migration references. `packaging/release-notes/` contains only Navifast releases. Upstream release
-history remains in the credited Spotifast repository and Git history.
+Odea installs separately. Current packages install `odea`, its launcher
+and its icon. Earlier release notes and downloads retain their original
+names. Keep profiles and credentials separate.
 
 `python3 packaging/test-launchers.py` exercises Flatpak installation
 commands using isolated payload fixtures and Ruby to read YAML. Flatpak uses
@@ -63,8 +60,8 @@ workflow call it. It builds packages for both Linux architectures, checks them
 in clean Ubuntu 24.04, Debian 13 and Fedora containers, and installs the generated
 Homebrew cask on macOS. Each Linux check also installs an immutable upstream
 Fastpotify 0.8.0 fixture and verifies that both applications and the upstream
-settings survive Navifast installation and removal. No upstream Spotify binary
-is republished as a Navifast validation release.
+settings survive Odea installation and removal. No upstream Spotify binary
+is republished as an Odea validation release.
 
 These checks validate installation, signatures and library resolution. They do
 not validate a running desktop or Navidrome playback. Native package checks
@@ -94,7 +91,7 @@ managed Git clones, recorded in this application's YAML configuration.
 Homebrew automation needs `PUBLISH_HOMEBREW=true` and either
 `HOMEBREW_TAP_SSH_KEY`, a deploy key with write access to the tap alone, or
 `HOMEBREW_TAP_GITHUB_TOKEN`. This repository uses the deploy key to publish
-`Casks/navifast.rb` to `nizarcan/homebrew-tap` after each stable release.
+`Casks/odea.rb` to `nizarcan/homebrew-tap` after each stable release.
 Enable only configured destinations.
 
 The macOS target, Windows and Flatpak build steps remain responsible
@@ -106,7 +103,7 @@ for commands and supported formats.
 The manual **Flatpak from release** workflow can rebuild a missing Flatpak from
 an existing tag. It verifies the published Linux archive against `checksums.txt`
 and uses that tag's version and description with the current Flatpak app ID,
-`io.github.nizarcan.Navifast`, without compiling or replacing binaries.
+`io.github.nizarcan.Odea`, without compiling or replacing binaries.
 It uploads a workflow artifact only. After checking the bundle, attach it to the
 existing release and add its hash to `checksums.txt`, preserving every existing
 asset and checksum. Release tags stay immutable.
@@ -123,9 +120,9 @@ From the repository root on a Mac, run:
 make install
 ```
 
-This builds the current checkout with `cargo build --locked --release --bin navifast`,
+This builds the current checkout with `cargo build --locked --release --bin odea`,
 packages its host-architecture executable using `packaging/macos/bundle.sh`,
-verifies the signature and version, and installs `/Applications/Navifast.app`.
+verifies the signature and version, and installs `/Applications/Odea.app`.
 It uses the Cargo executable on your PATH, including mise/mbx when configured,
 and honors Cargo's target-directory settings. Install the pinned Rust toolchain,
 Xcode command-line tools, CMake and Python 3 first, as described in the README.
@@ -143,9 +140,9 @@ uses `/Applications`. The existing app stays in place during compilation and
 packaging. Replacement uses a staged bundle on the destination filesystem,
 with the previous app restored if the final move fails. Temporary staging files
 are removed afterward. Preferences and caches are unaffected. Quit and reopen
-Navifast to use the new executable; the installer does not stop playback.
+Odea to use the new executable; the installer does not stop playback.
 
-`make install-cli` links `~/.local/bin/navifast` to the installed app's
+`make install-cli` links `~/.local/bin/odea` to the installed app's
 executable, so the [control commands](docs/_reference/command-line.md) run from a
 terminal. It honors the same `APPLICATIONS_DIR`, takes `BINDIR` for another link
 directory, and replaces only an earlier link, never a file. The Homebrew cask
@@ -242,11 +239,10 @@ Secret configuration applies to future builds. Existing published DMGs retain
 their original signatures; this setup does not replace release assets.
 
 `packaging/release-names.py DIST TAG` writes checksums for files named
-`navifast-vVERSION-*`. Navifast starts its own version sequence at
-`0.1.0-rc.1`; no Spotifast or Fastpotify compatibility downloads are generated.
+`odea-vVERSION-*`. Keep release tags unique across the repository history.
 Inputs with another identity or version fail before the manifest is written.
 Run `python3 packaging/test-release-names.py` when changing this step.
 
 Historical fixtures remain only for installation and coexistence regressions.
-They are not Navifast releases. See [RELEASING.md](packaging/RELEASING.md)
+They are not Odea releases. See [RELEASING.md](packaging/RELEASING.md)
 for the first release's repository setup, local build, and publication steps.

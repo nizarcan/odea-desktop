@@ -1,9 +1,9 @@
-title: Navifast
+title: Odea
 description: A fast, lightweight Navidrome app for Linux, macOS, and Windows.
 lang: en-US
 timezone: Europe/Berlin
 url: https://nizarcan.github.io
-baseurl: "/navifast"
+baseurl: "/odea-desktop"
 logo: /assets/images/logo.svg
 image: /screenshot.png
 
@@ -49,15 +49,15 @@ jekyll_vitepress:
     page_type: TechArticle
     image:
       path: /screenshot.png
-      alt: Navifast showing a Navidrome album with demonstration content
+      alt: Odea showing a Navidrome album with demonstration content
     publisher:
       type: Person
-      name: Navifast contributors
-      url: https://github.com/nizarcan/navifast
+      name: Odea contributors
+      url: https://github.com/nizarcan/odea-desktop
       same_as:
-        - https://github.com/nizarcan/navifast
+        - https://github.com/nizarcan/odea-desktop
   llms:
-    title: Navifast
+    title: Odea
     description: >-
       Documentation for a native Navidrome client for Linux, macOS,
       and Windows. It covers local playback, library access, and server connections.
@@ -65,12 +65,12 @@ jekyll_vitepress:
     details: >-
       Covers installation, sign-in, everyday use, settings, and Navidrome
       connections. Source is on
-      [GitHub](https://github.com/nizarcan/navifast).
+      [GitHub](https://github.com/nizarcan/odea-desktop).
   branding:
-    site_title: Navifast
+    site_title: Odea
     logo:
       default: /assets/images/logo.svg
-      alt: Navifast
+      alt: Odea
   syntax:
     light_theme: github
     dark_theme: github.dark
@@ -89,11 +89,11 @@ jekyll_vitepress:
     format: "%Y-%m-%d %H:%M"
   edit_link:
     enabled: true
-    pattern: "https://github.com/nizarcan/navifast/edit/main/docs/:path"
+    pattern: "https://github.com/nizarcan/odea-desktop/edit/main/docs/:path"
     text: Edit this page on GitHub
   github_star:
     enabled: true
-    repository: nizarcan/navifast
+    repository: nizarcan/odea-desktop
     text: Star
     show_count: true
 

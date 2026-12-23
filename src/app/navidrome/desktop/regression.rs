@@ -1365,6 +1365,35 @@ fn album_and_playlist_share_header_table_and_play_control_geometry() {
     }
 }
 
+fn named<'a>(tree: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
+    if tree["name"] == name {
+        return Some(tree);
+    }
+    tree["children"]
+        .as_array()?
+        .iter()
+        .find_map(|node| named(node, name))
+}
+
+#[test]
+fn sign_in_and_about_show_odea_in_both_themes() {
+    assert_eq!(WINDOW_TITLE, "Odea");
+    for flags in ["signed-out", "signed-out,light"] {
+        let rt = runtime("albums", flags);
+        let tree = rt.accessibility_json();
+        assert_eq!(named(&tree, "Odea").unwrap()["role"], "image");
+        let text = tree.to_string();
+        assert!(text.contains("Connect Odea to Navidrome."));
+    }
+    for flags in ["about", "about,light"] {
+        let rt = runtime("settings", flags);
+        let tree = rt.accessibility_json();
+        assert_eq!(named(&tree, "Odea").unwrap()["role"], "image");
+        let text = tree.to_string();
+        assert!(text.contains(env!("CARGO_PKG_VERSION")));
+    }
+}
+
 #[test]
 fn login_fields_remain_vertical_at_both_window_sizes_and_themes() {
     for flags in ["signed-out", "signed-out,light"] {

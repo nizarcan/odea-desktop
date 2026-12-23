@@ -1,5 +1,5 @@
 //! Recorded byte values from the previous desktop renderer, without that dependency.
-use navifast::color::Srgba;
+use odea::color::Srgba;
 use serde::Deserialize;
 #[derive(Deserialize)]
 struct Case {
@@ -37,7 +37,7 @@ fn saved_palette_bytes_and_compositing_match_the_installed_format() {
             c.input
         );
         assert_eq!(
-            navifast::ui::blend(actual, Srgba::from_rgb(35, 26, 39), 0.56).to_array(),
+            odea::ui::blend(actual, Srgba::from_rgb(35, 26, 39), 0.56).to_array(),
             c.blend,
             "blend {:?}",
             c.input

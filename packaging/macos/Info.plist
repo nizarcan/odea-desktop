@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Navifast</string>
-    <key>CFBundleDisplayName</key><string>Navifast</string>
+    <key>CFBundleName</key><string>Odea</string>
+    <key>CFBundleDisplayName</key><string>Odea</string>
     <key>CFBundleIdentifier</key><string>__IDENTIFIER__</string>
     <key>CFBundleExecutable</key><string>__EXECUTABLE__</string>
-    <key>CFBundleIconFile</key><string>navifast</string>
+    <key>CFBundleIconFile</key><string>odea</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>__VERSION__</string>
     <key>CFBundleVersion</key><string>__BUILD__</string>
@@ -14,6 +14,6 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>Connect to your Navidrome music server on the local network.</string>
-    <key>NSHumanReadableCopyright</key><string>Navifast contributors. Original work by Carmine Paolino. MIT License.</string>
+    <key>NSHumanReadableCopyright</key><string>Odea contributors. Original work by Carmine Paolino. MIT License.</string>
 </dict>
 </plist>

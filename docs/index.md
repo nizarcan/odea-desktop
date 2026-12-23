@@ -1,10 +1,10 @@
 ---
 layout: home
-title: Navifast
+title: Odea
 description: A native Navidrome desktop client in development.
 permalink: /
 hero:
-  name: Navifast
+  name: Odea
   text: Your library, native and fast
   tagline: Browse and play your Navidrome library in a native Rust desktop app.
   actions:
@@ -13,7 +13,7 @@ hero:
       link: /getting-started/
     - theme: alt
       text: GitHub
-      link: https://github.com/nizarcan/navifast
+      link: https://github.com/nizarcan/odea-desktop
 ---
 
 The first migration stage provides server sign-in, library search, albums, artwork, local

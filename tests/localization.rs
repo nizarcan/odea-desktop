@@ -43,7 +43,7 @@ const COMPLETE: &[&str] = &[
 fn catalogs_cover_the_template_and_preserve_named_placeholders() {
     // A POT leaves these values for msginit. For this comparison its source
     // language is English; the translator's PO carries its own actual rules.
-    let template = include_str!("../assets/i18n/navifast.pot").replace(
+    let template = include_str!("../assets/i18n/odea.pot").replace(
         "nplurals=INTEGER; plural=EXPRESSION;",
         "nplurals=2; plural=(n != 1);",
     );
@@ -120,7 +120,7 @@ fn catalogs_cover_the_template_and_preserve_named_placeholders() {
     }
     assert_eq!(
         catalogs + 1,
-        <navifast::i18n::Locale as clap::ValueEnum>::value_variants().len()
+        <odea::i18n::Locale as clap::ValueEnum>::value_variants().len()
     );
 }
 

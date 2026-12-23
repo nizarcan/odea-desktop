@@ -5,7 +5,7 @@ use std::io::Cursor;
 use std::path::Path;
 
 fn raster(size: u32) -> image::RgbaImage {
-    image::RgbaImage::from_raw(size, size, navifast::util::app_icon_rgba(size as usize))
+    image::RgbaImage::from_raw(size, size, odea::util::app_icon_rgba(size as usize))
         .expect("square app icon")
 }
 
@@ -17,7 +17,7 @@ fn png(image: image::RgbaImage) -> image::ImageResult<Vec<u8>> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    // Match the previous circular macOS icon's inset within its 1024px canvas.
+    // Keep the macOS icon inset within its 1024px canvas.
     let mut mac = image::RgbaImage::new(1024, 1024);
     image::imageops::replace(&mut mac, &raster(852), 86, 86);
     std::fs::write(root.join("packaging/macos/icon-1024.png"), png(mac)?)?;
@@ -43,6 +43,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for frame in frames {
         ico.extend_from_slice(&frame);
     }
-    std::fs::write(root.join("packaging/windows/navifast.ico"), ico)?;
+    std::fs::write(root.join("packaging/windows/odea.ico"), ico)?;
     Ok(())
 }

@@ -29,7 +29,7 @@ if tool == "uname":
 elif tool == "cargo":
     Path(os.environ["BUILD_LOG"]).write_text(json.dumps(args))
     print(json.dumps({"reason": "compiler-artifact", "target": {
-        "name": "navifast", "kind": ["bin"]},
+        "name": "odea", "kind": ["bin"]},
         "executable": os.environ["ARTIFACT"]}))
     sys.exit(int(os.environ.get("BUILD_FAIL", "0")))
 elif tool == "sips":
@@ -44,7 +44,7 @@ elif tool == "codesign":
     if "--verify" in args and os.environ.get("VERIFY_FAIL"):
         sys.exit(1)
 elif tool == "mv":
-    if Path(args[0]).name == "Navifast.app" and os.environ.get("MOVE_FAIL"):
+    if Path(args[0]).name == "Odea.app" and os.environ.get("MOVE_FAIL"):
         sys.exit(1)
     shutil.move(*args)
 '''
@@ -66,10 +66,10 @@ class InstallTest(unittest.TestCase):
         shutil.copyfile(ROOT / "Makefile", self.project / "Makefile")
         self.applications = self.base / "My Applications"
         self.applications.mkdir()
-        self.app = self.applications / "Navifast.app"
-        self.binary = self.base / "custom target/release/navifast"
+        self.app = self.applications / "Odea.app"
+        self.binary = self.base / "custom target/release/odea"
         self.binary.parent.mkdir(parents=True)
-        self.binary.write_text('#!/bin/bash\necho "navifast 1.2.3-rc.4"\n')
+        self.binary.write_text('#!/bin/bash\necho "odea 1.2.3-rc.4"\n')
         self.binary.chmod(0o755)
         self.log = self.base / "cargo-args.json"
         self.sign_log = self.base / "sign-args.json"
@@ -111,19 +111,23 @@ class InstallTest(unittest.TestCase):
         )
 
     def assert_clean(self):
-        self.assertEqual(list(self.applications.glob(".navifast-install.*")), [])
+        self.assertEqual(list(self.applications.glob(".odea-install.*")), [])
         self.assertEqual(list((self.project / ".cache").glob("macos-install.*")), [])
 
     def check_installed(self):
         self.assertFalse((self.app / "old-build").exists())
-        self.assertEqual((self.app / "Contents/MacOS/Navifast").read_bytes(), self.binary.read_bytes())
+        self.assertEqual((self.app / "Contents/MacOS/Odea").read_bytes(), self.binary.read_bytes())
         with (self.app / "Contents/Info.plist").open("rb") as file:
             info = plistlib.load(file)
-        self.assertEqual(info["CFBundleIdentifier"], "io.github.nizarcan.Navifast")
+        self.assertEqual(info["CFBundleName"], "Odea")
+        self.assertEqual(info["CFBundleDisplayName"], "Odea")
+        self.assertEqual(info["CFBundleExecutable"], "Odea")
+        self.assertEqual(info["CFBundleIconFile"], "odea")
+        self.assertEqual(info["CFBundleIdentifier"], "io.github.nizarcan.Odea")
         self.assertEqual(info["CFBundleShortVersionString"], "1.2.3-rc.4")
         self.assertEqual(info["CFBundleVersion"], "1.2.3")
         self.assertEqual(json.loads(self.log.read_text()), [
-            "build", "--locked", "--release", "--bin", "navifast",
+            "build", "--locked", "--release", "--bin", "odea",
             "--message-format=json-render-diagnostics",
         ])
         self.assert_clean()
@@ -141,6 +145,17 @@ class InstallTest(unittest.TestCase):
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.check_installed()
+
+    def test_other_bundles_are_untouched(self):
+        legacy = [self.applications / "OtherPlayer.app", self.applications / "Fastpotify.app"]
+        for bundle in legacy:
+            bundle.mkdir()
+            (bundle / "keep").write_text("legacy")
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.check_installed()
+        for bundle in legacy:
+            self.assertEqual((bundle / "keep").read_text(), "legacy")
 
     def test_remembered_local_identity_signs_every_install(self):
         self.local_identity()
@@ -246,26 +261,26 @@ class InstallTest(unittest.TestCase):
         for _ in range(2):
             result = self.install_cli(bindir)
             self.assertEqual(result.returncode, 0, result.stderr)
-            link = bindir / "navifast"
+            link = bindir / "odea"
             self.assertTrue(link.is_symlink())
-            self.assertEqual(Path(os.readlink(link)), self.app / "Contents/MacOS/Navifast")
+            self.assertEqual(Path(os.readlink(link)), self.app / "Contents/MacOS/Odea")
         self.assertIn("Add", result.stdout, "a directory missing from PATH is pointed out")
         version = subprocess.run([str(link), "--version"], capture_output=True, text=True)
-        self.assertEqual(version.stdout.strip(), "navifast 1.2.3-rc.4")
+        self.assertEqual(version.stdout.strip(), "odea 1.2.3-rc.4")
 
     def test_install_cli_needs_the_app_and_never_replaces_a_file(self):
         bindir = self.base / "bin"
         result = self.install_cli(bindir)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("make install first", result.stderr)
-        self.assertFalse((bindir / "navifast").exists())
+        self.assertFalse((bindir / "odea").exists())
         self.assertEqual(self.install().returncode, 0)
         bindir.mkdir()
-        (bindir / "navifast").write_text("someone else's navifast")
+        (bindir / "odea").write_text("someone else's odea")
         result = self.install_cli(bindir)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("not a link", result.stderr)
-        self.assertEqual((bindir / "navifast").read_text(), "someone else's navifast")
+        self.assertEqual((bindir / "odea").read_text(), "someone else's odea")
 
 
 if __name__ == "__main__":

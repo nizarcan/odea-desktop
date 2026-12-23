@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nizarcan.Odea</id>
+  <name>Odea</name>
+  <summary>A native Navidrome client</summary>
+  <developer id="io.github.nizarcan">
+    <name>Odea contributors</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>A native desktop client for your Navidrome music library, written in Rust.</p>
+    <p>Browse albums and play original audio locally with transport controls,
+    an equalizer and spectrum display. This is an early migration build.</p>
+  </description>
+  <launchable type="desktop-id">io.github.nizarcan.Odea.desktop</launchable>
+  <url type="homepage">https://github.com/nizarcan/odea-desktop/</url>
+  <url type="bugtracker">https://github.com/nizarcan/odea-desktop/issues</url>
+  <url type="help">https://github.com/nizarcan/odea-desktop/blob/main/docs/_guide/getting-started.md</url>
+  <url type="vcs-browser">https://github.com/nizarcan/odea-desktop</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#FF531E</color>
+    <color type="primary" scheme_preference="dark">#FF531E</color>
+  </branding>
+  <content_rating type="oars-1.1" />
+  <requires>
+    <display_length compare="ge">760</display_length>
+    <internet>always</internet>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <releases>
+    <release version="0.3.0" date="2026-12-14" type="stable">
+      <description>
+        <p>Smooth continuous playback progress using Rune live bindings, plus
+        major CPU, memory, audio, network and disk performance improvements
+        across the entire client.</p>
+        <p>Reduces idle wakeups while paused, moves waveform rendering to the
+        GPU compositor, speeds up library browsing, artwork decoding, streaming,
+        downloads and sync.</p>
+      </description>
+    </release>
+    <release version="0.2.3" date="2026-12-12" type="stable">
+      <description>
+        <p>Browse every artist in your library from Discover, see each artist's
+        releases from newest to oldest, and run every control command on
+        Linux.</p>
+        <p>The player bar visualizer is chosen only in Settings, and queue,
+        download, cache, scrobbling and narrow-window issues are fixed.</p>
+      </description>
+    </release>
+    <release version="0.2.2" date="2026-11-25" type="stable">
+      <description>
+        <p>Choose compact, comfortable or artwork rows for track lists, and
+        jump from a song or album menu to its album or artist.</p>
+        <p>Right-clicking while a menu is open closes it instead of being
+        ignored, and the desktop builds on the latest Rune toolkit.</p>
+      </description>
+    </release>
+    <release version="0.2.1-rc.1" date="2026-11-08" type="development">
+      <description>
+        <p>Explore your Navidrome library with Home, search, artists, playlists,
+        favorites, genres and listening stats. Edit the queue, follow lyrics,
+        choose streaming quality, and keep selected music available offline.</p>
+        <p>Remember sign-ins securely, retain artwork while browsing, and sign
+        local and remote Mac previews with a consistent certificate.</p>
+      </description>
+    </release>
+    <release version="0.1.0-rc.30" date="2026-11-08" type="development">
+      <description><p>Restore recently played covers after sign-in and resolve missing artist photos on Home.</p></description>
+    </release>
+    <release version="0.1.0-rc.29" date="2026-11-08" type="development">
+      <description><p>Exclude songs, albums and artists from Autoplay, with account-specific rules and controls in Settings.</p></description>
+    </release>
+    <release version="0.1.0-rc.28" date="2026-11-08" type="development">
+      <description><p>Optionally replay streamed audio from a bounded local cache, with usage, size and safe clearing controls.</p></description>
+    </release>
+    <release version="0.1.0-rc.27" date="2026-11-08" type="development">
+      <description><p>Keep favorites, ratings and completed listens through offline sessions, with account-scoped sync and safe retry controls.</p></description>
+    </release>
+    <release version="0.1.0-rc.26" date="2026-11-07" type="development">
+      <description><p>Keep selected songs, albums and playlists available offline, with shared files, progress and retry controls.</p></description>
+    </release>
+    <release version="0.1.0-rc.25" date="2026-11-07" type="development">
+      <description><p>Open complete album artwork and save a local image through the native file picker.</p></description>
+    </release>
+    <release version="0.1.0-rc.24" date="2026-11-07" type="development">
+      <description><p>Inspect library file metadata, decoded audio and configured device output.</p></description>
+    </release>
+    <release version="0.1.0-rc.23" date="2026-11-07" type="development">
+      <description><p>Choose Original or reduced-bandwidth MP3 streaming with capability-aware seeking.</p></description>
+    </release>
+    <release version="0.1.0-rc.22" date="2026-11-07" type="development">
+      <description><p>Prepare queued tracks for continuous playback with precise track boundaries.</p></description>
+    </release>
+    <release version="0.1.0-rc.21" date="2026-11-07" type="development">
+      <description><p>Simplify navigation with Home, Playlists, Favorites and Discover.</p></description>
+    </release>
+    <release version="0.1.0-rc.20" date="2026-11-07" type="development">
+      <description><p>Optionally continue with random library songs after your queue ends.</p></description>
+    </release>
+    <release version="0.1.0-rc.19" date="2026-11-07" type="development">
+      <description><p>Remove public sharing links at the maintainer’s request.</p></description>
+    </release>
+    <release version="0.1.0-rc.18" date="2026-11-07" type="development">
+      <description><p>Remove the sleep timer at the maintainer’s request.</p></description>
+    </release>
+    <release version="0.1.0-rc.15" date="2026-11-07" type="development">
+      <description><p>See your account’s most-played songs, albums and artists with an on-demand listening summary.</p></description>
+    </release>
+    <release version="0.1.0-rc.14" date="2026-11-07" type="development">
+      <description><p>Report now playing and qualifying listens to Navidrome using actual consumed audio.</p></description>
+    </release>
+    <release version="0.1.0-rc.13" date="2026-11-07" type="development">
+      <description><p>Rate songs and albums with shared account values and retry for failed saves.</p></description>
+    </release>
+    <release version="0.1.0-rc.12" date="2026-11-07" type="development">
+      <description><p>Rediscover albums by year, server listening history or a stable random selection.</p></description>
+    </release>
+    <release version="0.1.0-rc.11" date="2026-11-07" type="development">
+      <description><p>Browse all songs and explore genres with paged song lists and album grids.</p></description>
+    </release>
+    <release version="0.1.0-rc.10" date="2026-11-07" type="development">
+      <description><p>Return to recent albums, playlists and artists from a native Home page.</p></description>
+    </release>
+    <release version="0.1.0-rc.9" date="2026-11-07" type="development">
+      <description><p>Select lyric lines and save or copy a local image with optional cover art.</p></description>
+    </release>
+    <release version="0.1.0-rc.8" date="2026-11-07" type="development">
+      <description><p>Optionally fill missing lyrics from LRCLIB and follow genuine word timestamps.</p></description>
+    </release>
+    <release version="0.1.0-rc.7" date="2026-11-07" type="development">
+      <description><p>Read server lyrics, follow timed lines and click a verse to seek without losing your pause state.</p></description>
+    </release>
+    <release version="0.1.0-rc.6" date="2026-11-07" type="development">
+      <description><p>Restore the local queue and playback position after restart, paused until you choose to play.</p></description>
+    </release>
+    <release version="0.1.0-rc.5" date="2026-11-07" type="development">
+      <description><p>Shuffle remaining collection tracks and repeat a song or collection without losing your place.</p></description>
+    </release>
+    <release version="0.1.0-rc.4" date="2026-11-07" type="development">
+      <description><p>Play songs and albums next, add them to the queue, and rearrange upcoming occurrences.</p></description>
+    </release>
+    <release version="0.1.0-rc.3" date="2026-11-07" type="development">
+      <description><p>Create and edit playlists, add selected songs to several playlists, and safely retry failed changes.</p></description>
+    </release>
+    <release version="0.1.0-rc.2" date="2026-11-07" type="development">
+      <description><p>Browse and play the playlists available on your Navidrome account.</p></description>
+    </release>
+    <release version="0.1.0-rc.1" date="2026-11-05" type="development">
+      <description>
+        <p>First release candidate, with Navidrome sign-in, album browsing,
+        original-audio playback, an equalizer, and buffered streaming.</p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -1,6 +1,6 @@
-# Navifast release notes
+# Odea release notes
 
-Keep one `vVERSION.md` and its screenshot directory for each Navifast release.
-Historical Spotifast notes and media remain available in Git history and
-[the upstream releases](https://github.com/crmne/spotifast/releases); they are
-not Navifast packaging inputs. See [the release checklist](../RELEASING.md).
+Keep one `vVERSION.md` and its screenshot directory for each Odea release.
+Notes through v0.3.0 describe the previous application. Original downloads
+remain on [GitHub Releases](https://github.com/nizarcan/odea-desktop/releases).
+See [the release checklist](../RELEASING.md).

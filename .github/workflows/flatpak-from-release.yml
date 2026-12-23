@@ -32,28 +32,25 @@ jobs:
       - name: Verify and unpack the published Linux build
         shell: bash
         run: |
-          name="navifast-${RELEASE_TAG}-x86_64-unknown-linux-gnu"
+          name="odea-${RELEASE_TAG}-x86_64-unknown-linux-gnu"
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
           mkdir dist
           cd dist
-          curl --fail --location --retry 3 "$base/$name.tar.gz" --output "$name.tar.gz"
           curl --fail --location --retry 3 "$base/checksums.txt" --output checksums.txt
+          curl --fail --location --retry 3 "$base/$name.tar.gz" --output "$name.tar.gz"
           awk -v file="$name.tar.gz" '$2 == file { print }' checksums.txt > input-checksum.txt
           test -s input-checksum.txt
           sha256sum --check input-checksum.txt
           tar xzf "$name.tar.gz" -C ../packaging/flatpak
           cd ..
-          if [ ! -d "packaging/flatpak/$name" ]; then
-            name="fastpotify-${RELEASE_TAG}-x86_64-unknown-linux-gnu"
-          fi
           mv "packaging/flatpak/$name" packaging/flatpak/built
-          # Keep the exact release version and description, with today's app ID.
+          # Keep the exact release version and description with the Odea app ID.
           python3 packaging/flatpak/prepare-metainfo.py "$RELEASE_TAG" \
-            packaging/flatpak/io.github.nizarcan.Navifast.metainfo.xml
+            packaging/flatpak/io.github.nizarcan.Odea.metainfo.xml
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          manifest-path: packaging/flatpak/io.github.nizarcan.Navifast.bundle.yml
-          bundle: navifast-${{ inputs.version }}-x86_64.flatpak
+          manifest-path: packaging/flatpak/io.github.nizarcan.Odea.bundle.yml
+          bundle: odea-${{ inputs.version }}-x86_64.flatpak
           cache: false
           upload-artifact: false
       - uses: actions/upload-artifact@v7

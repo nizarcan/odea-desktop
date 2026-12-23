@@ -8,7 +8,7 @@ export BINDIR
 install:
 	bash packaging/macos/install.sh "$$APPLICATIONS_DIR"
 
-# Link the navifast command to the installed app. Run after install.
+# Link the odea command to the installed app. Run after install.
 .PHONY: install-cli
 install-cli:
 	bash packaging/macos/install-cli.sh "$$BINDIR"

@@ -1,26 +1,26 @@
 ---
 title: Getting Started
-description: Connect Navifast to your Navidrome library.
+description: Connect Odea to your Navidrome library.
 nav_order: 2
 ---
 
-Build this development version with `cargo run --locked --bin navifast` from
+Build this development version with `cargo run --locked --bin odea` from
 the repository. Use the compiler pinned in `rust-toolchain.toml`; see
-[CONTRIBUTING.md](https://github.com/nizarcan/navifast/blob/main/CONTRIBUTING.md)
-for native build dependencies. No Navifast binary release is promised yet.
+[CONTRIBUTING.md](https://github.com/nizarcan/odea-desktop/blob/main/CONTRIBUTING.md)
+for native build dependencies. No Odea binary release is promised yet.
 
 Enter your Navidrome server's final base URL (for example
 `https://music.example.com` or `https://example.com/music`), username and password.
 Use the base URL without `/app`, `/rest`, a query string or credentials.
-After a successful connection, Navifast saves the login in your system
+After a successful connection, Odea saves the login in your system
 credential store and connects automatically on the next launch. The main window
 appears immediately with a loading indicator while the saved login is restored
 and checked. The login form appears if there is no saved login or the connection
-cannot be completed. Unlock the store if Navifast reports that it cannot remember
+cannot be completed. Unlock the store if Odea reports that it cannot remember
 the login. A temporary server or network failure keeps the saved login, so you
 can press **Connect** to retry.
 
-Navifast opens on **Home**. Recently played album and playlist tiles open their
+Odea opens on **Home**. Recently played album and playlist tiles open their
 collection without starting audio. Playlist cards use the same layout as Albums;
 their play overlay starts the playlist. **More** expands a section, and **Less**
 collapses it. Recently played artists use server-provided artist IDs. This is
@@ -82,7 +82,7 @@ the confirmation. Songs remain in your library. Shared or smart playlists that
 are read-only can still be played.
 
 Select an artist credit in search, on an album or playlist, or in the player
-bar to explore that artist. Navifast links each artist your server identifies.
+bar to explore that artist. Odea links each artist your server identifies.
 Select a sleeve in Discography to open the full release. Use **See more**
 to browse the whole catalogue. The **Albums** and **Singles & EPs** filters appear
 when the library has both kinds of release.

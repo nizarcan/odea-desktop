@@ -29,6 +29,8 @@ use std::{
     time::Duration,
 };
 
+const WINDOW_TITLE: &str = "Odea";
+
 pub struct Launch {
     pub dirs: crate::paths::AppDirs,
     pub receipt: Option<crate::updates::Receipt>,
@@ -157,7 +159,6 @@ pub(crate) struct State {
     demo_scroll_end: bool,
     pub(crate) images: rune::ImageCache,
     pub(crate) icons: RefCell<HashMap<(crate::theme::Icon, crate::color::Srgba, u32), rune::Image>>,
-    pub(crate) logos: RefCell<HashMap<u32, rune::Pixels>>,
     pub(crate) icon_cache_epoch: Cell<(Palette, u32, u32)>,
     pub(crate) table: tracks::Tracks,
     pub(crate) autoscroll: autoscroll::Autoscroll,
@@ -470,7 +471,6 @@ impl State {
             native_window: Default::default(),
             images: rune::ImageCache::new(wake),
             icons: RefCell::default(),
-            logos: RefCell::default(),
             icon_cache_epoch: Cell::new((Palette::dark(), 0, 0)),
             table: Default::default(),
             autoscroll: Default::default(),
@@ -923,7 +923,6 @@ impl State {
             self.queue_offset.set(0.);
             self.window.covers.replace(Default::default());
             self.icons.borrow_mut().clear();
-            self.logos.borrow_mut().clear();
             self.offsets.clear();
             self.history_tables.clear();
             self.browse_table_revision = None;
@@ -1246,7 +1245,7 @@ pub fn run(mut launch: Launch, prepare: impl FnOnce(&crate::paths::AppDirs)) -> 
     }
     let placement = (!launch.demo)
         .then(|| {
-            directories::ProjectDirs::from("", "", "navifast")
+            directories::ProjectDirs::from("", "", "odea")
                 .map(|dirs| dirs.data_dir().to_path_buf())
                 .and_then(|dir| placement::Placement::load(dir.join("app.ron")))
         })
@@ -1274,7 +1273,7 @@ pub fn run(mut launch: Launch, prepare: impl FnOnce(&crate::paths::AppDirs)) -> 
             crate::window::MAIN_MIN_SIZE[1],
         )),
         ..AppSpec::new(
-            "Navifast",
+            WINDOW_TITLE,
             (w, h),
             || unreachable!("state is supplied by the launcher"),
             views::view,
@@ -1284,6 +1283,14 @@ pub fn run(mut launch: Launch, prepare: impl FnOnce(&crate::paths::AppDirs)) -> 
     {
         static DESKTOP_ENTRY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         rune::set_app_id(DESKTOP_ENTRY.get_or_init(crate::media_controls::desktop_entry));
+    }
+    #[cfg(target_os = "windows")]
+    rune::set_app_icon_resource(1);
+    #[cfg(not(target_os = "windows"))]
+    if let Err(error) =
+        rune::set_app_icon(include_bytes!("../../../packaging/macos/icon-1024.png").to_vec())
+    {
+        log::debug!("native app icon unavailable: {error}");
     }
     let app = rune::App::new(spec)
         .compositor(views::spectrum::Spectrum::default())
@@ -1375,8 +1382,7 @@ mod tests {
     }
 
     pub(super) fn runtime(page: &str, flags: &str) -> Runtime<State> {
-        let root =
-            std::env::temp_dir().join(format!("navifast-rune-{:016x}", rand::random::<u64>()));
+        let root = std::env::temp_dir().join(format!("odea-rune-{:016x}", rand::random::<u64>()));
         let launch = Launch {
             receipt: None,
             update_error: None,
@@ -1391,7 +1397,7 @@ mod tests {
             flags: Some(flags.into()),
             snapshot: None,
         };
-        let spec = AppSpec::new("Navifast", (1280., 800.), || unreachable!(), views::view);
+        let spec = AppSpec::new(WINDOW_TITLE, (1280., 800.), || unreachable!(), views::view);
         let app = rune::App::new(spec);
         let state = State::new(launch, None, app.handle());
         let mut rt = Runtime::new(state, views::view, (1280., 800.), Env::new(true, 2.));

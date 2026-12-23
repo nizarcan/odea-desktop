@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Use a release's original metainfo with the current Flatpak identity."""
+"""Validate a release's metainfo with the Odea Flatpak identity."""
 
 from pathlib import Path
 import re
@@ -7,40 +7,37 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-APP_ID = "io.github.nizarcan.Navifast"
-LEGACY_ID = "rocks.fastpotify.Fastpotify"
+APP_ID = "io.github.nizarcan.Odea"
 
 
-def rename_metainfo(contents, version):
+def validate_metainfo(contents, version):
     component = ET.fromstring(contents)
     app_id = component.find("id")
     launchable = component.find("launchable[@type='desktop-id']")
     name = component.find("name")
     release = component.find("releases/release")
-    if app_id is None or app_id.text not in (APP_ID, LEGACY_ID):
+    if app_id is None or app_id.text != APP_ID:
         raise ValueError("unexpected application ID in release metainfo")
-    if launchable is None or launchable.text != app_id.text + ".desktop":
+    if launchable is None or launchable.text != APP_ID + ".desktop":
         raise ValueError("release desktop ID does not match its application ID")
-    if name is None or release is None or release.get("version") != version:
+    if name is None or name.text != "Odea":
+        raise ValueError("release metainfo name does not match the application")
+    if release is None or release.get("version") != version:
         raise ValueError("release metainfo version does not match the requested tag")
-    app_id.text = APP_ID
-    launchable.text = APP_ID + ".desktop"
-    name.text = "Navifast"
     return ET.tostring(component, encoding="utf-8", xml_declaration=True) + b"\n"
 
 
 def release_metainfo(root, tag):
-    for app_id in (APP_ID, LEGACY_ID):
-        result = subprocess.run(
-            # The hosted container can have a different UID from checkout.
-            # Trust only this known source directory, for this read command.
-            ["git", "-c", f"safe.directory={root}", "show",
-             f"{tag}:packaging/flatpak/{app_id}.metainfo.xml"],
-            cwd=root, capture_output=True, check=False,
-        )
-        if result.returncode == 0:
-            return rename_metainfo(result.stdout, tag[1:])
-    raise ValueError("no application metainfo found at the requested release tag")
+    result = subprocess.run(
+        # The hosted container can have a different UID from checkout.
+        # Trust only this known source directory, for this read command.
+        ["git", "-c", f"safe.directory={root}", "show",
+         f"{tag}:packaging/flatpak/{APP_ID}.metainfo.xml"],
+        cwd=root, capture_output=True, check=False,
+    )
+    if result.returncode != 0:
+        raise ValueError("no Odea application metainfo found at the requested release tag")
+    return validate_metainfo(result.stdout, tag[1:])
 
 
 def main(tag, output):

@@ -32,15 +32,15 @@ class ReleaseNamesTest(unittest.TestCase):
         self.assertTrue(notes.read_text().strip(), "Release notes must not be empty")
         self.assertNotIn("Historical upstream release notes", notes.read_text())
         lock = tomllib.loads((root / "Cargo.lock").read_text())
-        self.assertEqual(next(p["version"] for p in lock["package"] if p["name"] == "navifast"), version)
-        metainfo = ET.parse(root / "packaging/flatpak/io.github.nizarcan.Navifast.metainfo.xml")
+        self.assertEqual(next(p["version"] for p in lock["package"] if p["name"] == "odea"), version)
+        metainfo = ET.parse(root / "packaging/flatpak/io.github.nizarcan.Odea.metainfo.xml")
         self.assertEqual(metainfo.find("releases/release").get("version"), version)
         self.assertTrue((root / "packaging/release-notes" / f"v{version}" / "library.png").is_file())
 
-    def test_first_prerelease_only_has_navifast_names_and_exact_checksums(self):
+    def test_first_prerelease_only_has_odea_names_and_exact_checksums(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            artifacts = {"navifast-v0.1.0-rc.1-linux.tar.gz": b"Linux build", "navifast-v0.1.0-rc.1-macos.dmg": b"Mac build"}
+            artifacts = {"odea-v0.1.0-rc.1-linux.tar.gz": b"Linux build", "odea-v0.1.0-rc.1-macos.dmg": b"Mac build"}
             for name, data in artifacts.items():
                 (root / name).write_bytes(data)
             release_names.prepare(root, "v0.1.0-rc.1")
@@ -51,10 +51,10 @@ class ReleaseNamesTest(unittest.TestCase):
             self.assertEqual({p.name for p in root.iterdir()}, set(artifacts) | {"checksums.txt"})
 
     def test_foreign_names_and_wrong_versions_fail_before_writing_checksums(self):
-        for name in ["fastpotify-v0.1.0-rc.1-linux.tar.gz", "spotifast-v0.1.0-rc.1-macos.dmg", "navifast-v0.11.2-linux.tar.gz"]:
+        for name in ["fastpotify-v0.1.0-rc.1-linux.tar.gz", "spotifast-v0.1.0-rc.1-macos.dmg", "otherplayer-v0.1.0-rc.1-linux.tar.gz", "odea-v0.11.2-linux.tar.gz"]:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                (root / "navifast-v0.1.0-rc.1-linux.tar.gz").write_bytes(b"new")
+                (root / "odea-v0.1.0-rc.1-linux.tar.gz").write_bytes(b"new")
                 (root / name).write_bytes(b"other")
                 with self.assertRaisesRegex(ValueError, "Unexpected"):
                     release_names.prepare(root, "v0.1.0-rc.1")
@@ -65,7 +65,7 @@ class ReleaseNamesTest(unittest.TestCase):
         for kind in ["symlink", "directory"]:
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                path = root / "navifast-v0.1.0-rc.1-linux.tar.gz"
+                path = root / "odea-v0.1.0-rc.1-linux.tar.gz"
                 if kind == "symlink":
                     path.symlink_to(root / "missing")
                 else:

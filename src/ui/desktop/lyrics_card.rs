@@ -127,7 +127,7 @@ pub(crate) fn render(card: Card) -> Result<Rendered, String> {
     *slot = Some(tx);
     drop(slot);
     let _ = std::thread::Builder::new()
-        .name("navifast-lyric-card".into())
+        .name("odea-lyric-card".into())
         .spawn(move || render_worker(rx));
     reply_rx
         .recv()
@@ -546,7 +546,7 @@ mod tests {
             assert_eq!(decoded.dimensions(), image.pixels.size());
             assert_eq!(pixel_digest(decoded.as_raw()), image.digest);
             assert!(decoded.pixels().all(|p| p[3] == 255));
-            if let Some(path) = std::env::var_os("NAVIFAST_LYRIC_CARD_CAPTURE") {
+            if let Some(path) = std::env::var_os("ODEA_LYRIC_CARD_CAPTURE") {
                 std::fs::create_dir_all(&path).unwrap();
                 std::fs::write(
                     std::path::Path::new(&path).join(if palette.dark {

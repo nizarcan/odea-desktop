@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write checksums for an independent Navifast release."""
+"""Write checksums for an independent Odea release."""
 
 import argparse
 import hashlib
@@ -14,7 +14,7 @@ def prepare(directory, tag):
     for path in directory.iterdir():
         if path.name == "checksums.txt":
             continue
-        if not path.name.startswith(f"navifast-{tag}-"):
+        if not path.name.startswith(f"odea-{tag}-"):
             raise ValueError(f"Unexpected release download: {path.name}")
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"Expected a regular release file: {path.name}")

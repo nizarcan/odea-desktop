@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
     echo "Usage: bash packaging/macos/install.sh [applications-directory]"
-    echo "Builds a release Navifast.app and installs it into /Applications by default."
+    echo "Builds a release Odea.app and installs it into /Applications by default."
 }
 
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
@@ -29,7 +29,7 @@ done
 applications="${1:-/Applications}"
 mkdir -p "$applications"
 applications="$(cd "$applications" && pwd -P)"
-destination="$applications/Navifast.app"
+destination="$applications/Odea.app"
 if [[ ! -w "$applications" ]]; then
     echo "Cannot write to $applications. Try: make install APPLICATIONS_DIR=\"\$HOME/Applications\"" >&2
     exit 1
@@ -64,8 +64,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo "Building Navifast from $root..."
-cargo build --locked --release --bin navifast --message-format=json-render-diagnostics > "$work/build.json"
+echo "Building Odea from $root..."
+cargo build --locked --release --bin odea --message-format=json-render-diagnostics > "$work/build.json"
 # Cargo reports the actual executable, including custom target directories and
 # host-target configuration. Do not guess target/release or parse Cargo.toml.
 binary="$(python3 - "$work/build.json" <<'PY'
@@ -78,35 +78,35 @@ with open(sys.argv[1]) as messages:
         message = json.loads(line)
         target = message.get("target", {})
         if (message.get("reason") == "compiler-artifact"
-                and target.get("name") == "navifast"
+                and target.get("name") == "odea"
                 and "bin" in target.get("kind", [])
                 and message.get("executable")):
             binary = message["executable"]
 if binary is None:
-    sys.exit("Cargo did not report a Navifast executable.")
+    sys.exit("Cargo did not report an Odea executable.")
 print(binary)
 PY
 )"
 reported_version="$("$binary" --version)"
-version="${reported_version#navifast }"
-if [[ "$reported_version" != "navifast $version" || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]; then
-    echo "The built executable did not report a valid Navifast version." >&2
+version="${reported_version#odea }"
+if [[ "$reported_version" != "odea $version" || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]; then
+    echo "The built executable did not report a valid Odea version." >&2
     exit 1
 fi
 
 # Stage on the destination filesystem, then rename the complete, verified app.
 # Keep icon generation and Cargo diagnostics out of the system temp directory.
-staging="$(mktemp -d "$applications/.navifast-install.XXXXXX")"
-TMPDIR="$work" bash packaging/macos/bundle.sh "$binary" "$staging/Navifast.app" "$version"
-codesign --verify --deep --strict "$staging/Navifast.app"
-if [[ "$("$staging/Navifast.app/Contents/MacOS/Navifast" --version)" != "$reported_version" ]]; then
+staging="$(mktemp -d "$applications/.odea-install.XXXXXX")"
+TMPDIR="$work" bash packaging/macos/bundle.sh "$binary" "$staging/Odea.app" "$version"
+codesign --verify --deep --strict "$staging/Odea.app"
+if [[ "$("$staging/Odea.app/Contents/MacOS/Odea" --version)" != "$reported_version" ]]; then
     echo "The packaged executable did not report the expected version." >&2
     exit 1
 fi
 if [[ -e "$destination" ]]; then
     mv "$destination" "$staging/previous.app"
 fi
-mv "$staging/Navifast.app" "$destination"
+mv "$staging/Odea.app" "$destination"
 rm -rf "$staging/previous.app"
-echo "Installed Navifast $version at $destination"
-echo "Quit and reopen Navifast to use this build."
+echo "Installed Odea $version at $destination"
+echo "Quit and reopen Odea to use this build."

@@ -1,6 +1,6 @@
 //! Small helpers shared across the application, plus SVG app icon rendering.
 
-pub use navifast_core::util::*;
+pub use odea_core::util::*;
 
 /// Render the application mark with the established alpha rounding.
 pub fn app_icon_rgba(size: usize) -> Vec<u8> {
@@ -8,7 +8,7 @@ pub fn app_icon_rgba(size: usize) -> Vec<u8> {
         return Vec::new();
     }
     let tree = resvg::usvg::Tree::from_data(
-        include_bytes!("../packaging/icons/navifast.svg"),
+        include_bytes!("../packaging/icons/odea.svg"),
         &Default::default(),
     )
     .expect("bundled SVG");
@@ -47,24 +47,39 @@ mod tests {
     }
 
     #[test]
-    fn vinyl_icons_keep_transparency_and_a_distinct_label_at_small_sizes() {
+    fn odea_icons_keep_transparency_and_brand_colors() {
         for size in [16, 24, 32, 64, 128, 256] {
             let icon = app_icon_rgba(size);
             assert_eq!(icon.len(), size * size * 4);
             assert_eq!(pixel(&icon, size, 0, 0)[3], 0);
-            let label = pixel(&icon, size, size / 2, size * 19 / 32);
-            let record = pixel(&icon, size, size / 4, size / 2);
+            let pixels = icon.as_chunks::<4>().0;
             assert!(
-                label[2] > 150 && label[0] > record[0] + 30,
-                "vinyl label at {size}: {label:?}"
+                pixels.iter().any(|p| {
+                    p[3] == 255 && p[0] > 230 && (50..=110).contains(&p[1]) && p[2] < 60
+                }),
+                "Odea orange tile at {size}"
             );
-            assert!(record[2] > record[0], "blue vinyl at {size}: {record:?}");
+            assert!(
+                pixels
+                    .iter()
+                    .any(|p| p[3] > 200 && p[0] < 70 && p[1] < 70 && p[2] < 70),
+                "dial mark at {size}"
+            );
+            assert!(
+                pixels
+                    .iter()
+                    .any(|p| p[3] == 255 && p[0] > 230 && p[1] > 230 && p[2] > 220),
+                "light dial hand at {size}"
+            );
+            assert!(
+                !pixels.iter().any(|p| {
+                    p[3] > 200
+                        && i16::from(p[2]) > i16::from(p[0]) + 20
+                        && i16::from(p[2]) > i16::from(p[1]) + 20
+                }),
+                "retired vinyl palette at {size}"
+            );
         }
-        assert_eq!(
-            pixel(&app_icon_rgba(128), 128, 64, 64)[3],
-            0,
-            "spindle hole"
-        );
         assert!(app_icon_rgba(0).is_empty());
     }
 }

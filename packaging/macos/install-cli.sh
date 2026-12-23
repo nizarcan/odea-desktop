@@ -1,11 +1,11 @@
 #!/bin/bash
-# Put the navifast command on PATH as a link to an installed Navifast.app.
+# Put the odea command on PATH as a link to an installed Odea.app.
 # Never runs sudo, and never replaces anything but an earlier link.
 set -euo pipefail
 
 usage() {
     echo "Usage: bash packaging/macos/install-cli.sh [bin-directory]"
-    echo "Links bin-directory/navifast (default ~/.local/bin) to the app in"
+    echo "Links bin-directory/odea (default ~/.local/bin) to the app in"
     echo "\$APPLICATIONS_DIR (default /Applications)."
 }
 
@@ -18,17 +18,17 @@ if [[ $# -gt 1 ]]; then
     exit 1
 fi
 
-app="${APPLICATIONS_DIR:-/Applications}/Navifast.app"
+app="${APPLICATIONS_DIR:-/Applications}/Odea.app"
 bindir="${1:-$HOME/.local/bin}"
 # bundle.sh names the executable; the Homebrew cask links the same path.
-executable="$app/Contents/MacOS/Navifast"
+executable="$app/Contents/MacOS/Odea"
 if [[ ! -x "$executable" ]]; then
-    echo "No Navifast.app in ${APPLICATIONS_DIR:-/Applications}. Run make install first." >&2
+    echo "No Odea.app in ${APPLICATIONS_DIR:-/Applications}. Run make install first." >&2
     exit 1
 fi
 
 mkdir -p "$bindir"
-link="$bindir/navifast"
+link="$bindir/odea"
 if [[ -e "$link" && ! -L "$link" ]]; then
     echo "Refusing to replace $link, which is not a link." >&2
     exit 1
@@ -37,5 +37,5 @@ ln -sfn "$executable" "$link"
 echo "Linked $link to $executable"
 case ":$PATH:" in
     *":$bindir:"*) ;;
-    *) echo "Add $bindir to PATH to run navifast from a terminal." ;;
+    *) echo "Add $bindir to PATH to run odea from a terminal." ;;
 esac

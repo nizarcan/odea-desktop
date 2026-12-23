@@ -8,7 +8,7 @@ nav_order: 1
 
 The default launch runs Rune through `src/app/navidrome/desktop.rs`. Views in
 `src/ui/desktop/` render the server sign-in form, library and player. Their
-actions go to the controller in `src/app/navidrome.rs`; the presentation
+actions go to the controller in `crates/odea-core/src/app/navidrome.rs`; the presentation
 adapter reuses the existing models and preferences.
 No Spotify service backend is included.
 Artwork uses opaque, session-scoped image-loader keys rather than authenticated
@@ -380,7 +380,7 @@ requests remain ephemeral, use the shared four-request limit, and replace unsent
 older announcements. Their failures wait for the next genuine start.
 Account and preference generations reject late audio events and responses.
 Disabling excludes subsequent samples; enabling again cannot count an already
-submitted occurrence twice. Navifast contacts only the configured server, which
+submitted occurrence twice. Odea contacts only the configured server, which
 may forward reports to services configured on that server.
 
 ## Offline synchronization

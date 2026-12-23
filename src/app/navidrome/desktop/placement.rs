@@ -397,10 +397,8 @@ mod tests {
     use super::*;
     #[test]
     fn preserves_other_profile_entries_and_applies_zoom_once() {
-        let path = std::env::temp_dir().join(format!(
-            "navifast-placement-{:016x}.ron",
-            rand::random::<u64>()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("odea-placement-{:016x}.ron", rand::random::<u64>()));
         std::fs::write(
             &path,
             r#"{"egui":"opaque","window":"(inner_size_points:Some((x:800.0,y:600.0)))"}"#,

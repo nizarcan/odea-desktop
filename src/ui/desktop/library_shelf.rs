@@ -403,8 +403,7 @@ mod tests {
     use crate::settings::LibraryShelf;
 
     fn demo_app() -> navidrome::App {
-        let root =
-            std::env::temp_dir().join(format!("navifast-shelf-{:016x}", rand::random::<u64>()));
+        let root = std::env::temp_dir().join(format!("odea-shelf-{:016x}", rand::random::<u64>()));
         let dirs = crate::paths::AppDirs {
             config: root.join("config"),
             state: root.join("state"),

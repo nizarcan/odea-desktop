@@ -119,9 +119,9 @@ jobs:
         shell: pwsh
         run: |
           mbx build --locked
-          $imports = & dumpbin /dependents target\debug\navifast.exe | Out-String
+          $imports = & dumpbin /dependents target\debug\odea.exe | Out-String
           $runtime = $imports | Select-String -Pattern 'MSVCP[0-9_]*\.dll|VCRUNTIME[0-9_]*\.dll'
-          if ($runtime) { throw "Navifast imports an MSVC runtime:`n$runtime" }
+          if ($runtime) { throw "Odea imports an MSVC runtime:`n$runtime" }
 
       - name: Windows installer build, launch and removal
         if: runner.os == 'Windows'
@@ -130,10 +130,10 @@ jobs:
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DVersion=$version" /DArch=x86_64 "/DBinary=$PWD\target\debug\navifast.exe" "/DOutputDir=$env:RUNNER_TEMP\navifast-installer-check" packaging\windows\navifast.iss
+          & $iscc "/DVersion=$version" /DArch=x86_64 "/DBinary=$PWD\target\debug\odea.exe" "/DOutputDir=$env:RUNNER_TEMP\odea-installer-check" packaging\windows\odea.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./packaging/windows/test-install.ps1 -Version $version `
-            -Installer "$env:RUNNER_TEMP\navifast-installer-check\navifast-v$version-x86_64-pc-windows-msvc-setup.exe"
+            -Installer "$env:RUNNER_TEMP\odea-installer-check\odea-v$version-x86_64-pc-windows-msvc-setup.exe"
 
       - name: macOS bundle identity and helper startup
         if: runner.os == 'macOS'
@@ -141,17 +141,17 @@ jobs:
         run: |
           mbx build --locked
           version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
-          app="$RUNNER_TEMP/navifast-bundle-check/Navifast.app"
-          bash packaging/macos/bundle.sh target/debug/navifast "$app" "$version"
+          app="$RUNNER_TEMP/odea-bundle-check/Odea.app"
+          bash packaging/macos/bundle.sh target/debug/odea "$app" "$version"
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
           "$app/Contents/MacOS/$executable" --version
           # A missing job must reach our error handler, not die during launch.
           set +e
-          "$app/Contents/MacOS/$executable" --apply-update "$RUNNER_TEMP/navifast-missing-job.json" 2> "$RUNNER_TEMP/navifast-helper-check.log"
+          "$app/Contents/MacOS/$executable" --apply-update "$RUNNER_TEMP/odea-missing-job.json" 2> "$RUNNER_TEMP/odea-helper-check.log"
           status=$?
           set -e
           test "$status" -eq 1
-          test -s "$RUNNER_TEMP/navifast-helper-check.log"
+          test -s "$RUNNER_TEMP/odea-helper-check.log"
 
   docs:
     name: docs
@@ -171,4 +171,4 @@ jobs:
         env:
           JEKYLL_ENV: production
         run: |
-          bundle exec jekyll build --destination "$RUNNER_TEMP/navifast-site"
+          bundle exec jekyll build --destination "$RUNNER_TEMP/odea-site"

@@ -4,15 +4,23 @@ description: The existing Rune interface and the rules for extending it.
 nav_order: 9
 ---
 
-Navifast extends one native music interface. A new feature should look and
+Odea extends one native music interface. A new feature should look and
 behave like the closest existing feature. The album page is the reference for
 playable collections, including playlists. Search results are not the reference
 for a collection's detail page.
 
 This document records the shipping Rune design, not a proposed redesign.
 Implementation lives in `src/ui/desktop/`; shared colors, icons and dimensions
-live in `src/theme.rs`. Update this guide when an approved change establishes a
+live in `crates/odea-core/src/theme.rs`. Update this guide when an approved change establishes a
 new pattern. Do not create a second set of components with copied styling.
+
+## Odea identity
+
+Sign-in and **Settings → About** use the Pocket Hi-Fi dial and Odea wordmark.
+Preserve the dial angle and the orange needle (`#FF531E`) on both light and
+dark surfaces. Keep the version visible in About. The application icon uses
+an orange field with a dark dial and a light needle. The selected theme still
+controls the player, navigation and artwork accents.
 
 ## Shell and navigation
 

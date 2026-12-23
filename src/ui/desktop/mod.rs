@@ -49,6 +49,30 @@ fn label(value: impl Into<String>, size: f32, weight: f32, ink: Srgba) -> El {
         .color(color(ink))
 }
 
+#[derive(Clone, Copy)]
+enum BrandAsset {
+    Mark,
+    Wordmark,
+}
+
+impl BrandAsset {
+    fn aspect(self) -> f32 {
+        match self {
+            Self::Mark => 1.,
+            Self::Wordmark => 2197. / 732.,
+        }
+    }
+
+    fn svg(self, dark: bool) -> &'static [u8] {
+        match (self, dark) {
+            (Self::Mark, false) => include_bytes!("../../../assets/brand/mark.svg"),
+            (Self::Mark, true) => include_bytes!("../../../assets/brand/mark-reverse.svg"),
+            (Self::Wordmark, false) => include_bytes!("../../../assets/brand/wordmark.svg"),
+            (Self::Wordmark, true) => include_bytes!("../../../assets/brand/wordmark-reverse.svg"),
+        }
+    }
+}
+
 struct Paint<'a> {
     s: &'a State,
     p: Palette,
@@ -312,24 +336,24 @@ impl Paint<'_> {
                 tx.live_only();
             })
     }
-    fn logo(&self, edge: f32) -> El {
-        let pixels = (edge * self.scale * self.zoom).round() as u32 + 4;
-        let mut logos = self.s.logos.borrow_mut();
-        if logos.len() >= 16 && !logos.contains_key(&pixels) {
-            logos.clear();
-        }
-        let logo = logos.entry(pixels).or_insert_with(|| {
-            let p = rune::Pixels::new();
-            p.set(pixels, pixels, crate::util::app_icon_rgba(pixels as usize));
-            p
-        });
-        // The reference reserves the requested diameter but paints the four
-        // extra backing pixels around the mark at their native scale.
-        let side = pixels as f32 / (self.scale * self.zoom);
-        let inset = (edge - side) / 2.;
-        el().size(edge, edge)
-            .child(el().absolute(inset, inset).size(side, side).pixels(logo))
-            .a11y_hidden()
+    fn brand_asset(&self, asset: BrandAsset, height: f32) -> El {
+        let width = height * asset.aspect();
+        let px = (width.max(height) * self.scale * self.zoom).round().max(1.) as u32;
+        let image = self
+            .s
+            .images
+            .svg(asset.svg(self.p.dark).to_vec(), px as f32, 1.);
+        el().size(width, height).pixels(image.pixels())
+    }
+
+    fn brand_mark(&self, edge: f32) -> El {
+        self.brand_asset(BrandAsset::Mark, edge).a11y_hidden()
+    }
+
+    fn brand_wordmark(&self, height: f32) -> El {
+        self.brand_asset(BrandAsset::Wordmark, height)
+            .role("image")
+            .label("Odea")
     }
     fn menu_item(
         &self,
@@ -386,18 +410,10 @@ impl Paint<'_> {
                     .w_full()
                     .items_center()
                     .gap(16.)
-                    .child(self.logo(64.))
-                    .child(label("Navifast", 34., 700., self.p.text)),
+                    .child(self.brand_mark(64.))
+                    .child(self.brand_wordmark(40.)),
             )
-            .child(
-                label(
-                    "Connect Navifast to Navidrome.",
-                    14.,
-                    400.,
-                    self.p.secondary,
-                )
-                .mt(22.),
-            );
+            .child(label("Connect Odea to Navidrome.", 14., 400., self.p.secondary).mt(22.));
         for (key, name, field) in [
             ("server", "Server URL", &self.s.server),
             ("user", mark("Username"), &self.s.user),
@@ -515,7 +531,6 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.icon_cache_epoch.get() != epoch {
         s.icon_cache_epoch.set(epoch);
         s.icons.borrow_mut().clear();
-        s.logos.borrow_mut().clear();
     }
     let p = Paint {
         s,
@@ -719,4 +734,22 @@ fn detail_dialog(
             80
         })))
         .child(panel)
+}
+
+#[cfg(test)]
+mod brand_tests {
+    use super::*;
+
+    #[test]
+    fn brand_art_uses_the_approved_theme_variants() {
+        let svg = |asset: BrandAsset, dark: bool| std::str::from_utf8(asset.svg(dark)).unwrap();
+        let light_mark = svg(BrandAsset::Mark, false);
+        let dark_mark = svg(BrandAsset::Mark, true);
+        assert!(light_mark.contains("#202220") && light_mark.contains("#FF531E"));
+        assert!(dark_mark.contains("#E8E8E2") && dark_mark.contains("#FF531E"));
+        assert!(svg(BrandAsset::Wordmark, false).contains("#202220"));
+        assert!(svg(BrandAsset::Wordmark, true).contains("#E8E8E2"));
+        assert_eq!(BrandAsset::Mark.aspect(), 1.);
+        assert!((BrandAsset::Wordmark.aspect() - 3.).abs() < 0.01);
+    }
 }

@@ -463,8 +463,7 @@ mod tests {
 
     #[test]
     fn failed_save_keeps_existing_destination_and_cleans_its_temporary_file() {
-        let root =
-            std::env::temp_dir().join(format!("navifast-image-{:016x}", rand::random::<u64>()));
+        let root = std::env::temp_dir().join(format!("odea-image-{:016x}", rand::random::<u64>()));
         std::fs::create_dir(&root).unwrap();
         let path = root.join("lyrics.png");
         std::fs::write(&path, b"original").unwrap();
@@ -643,8 +642,7 @@ mod tests {
             rt.state.lyrics_share.draft.as_ref().unwrap().notice,
             Some("Image copied")
         );
-        let root =
-            std::env::temp_dir().join(format!("navifast-save-{:016x}", rand::random::<u64>()));
+        let root = std::env::temp_dir().join(format!("odea-save-{:016x}", rand::random::<u64>()));
         std::fs::create_dir(&root).unwrap();
         for (path, success) in [
             (root.join("missing/lyrics.png"), false),

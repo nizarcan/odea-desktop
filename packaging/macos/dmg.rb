@@ -9,11 +9,11 @@ require "tmpdir"
 payload, output = ARGV
 abort "usage: dmg.rb PAYLOAD OUTPUT.dmg" unless payload && output
 abort "output already exists: #{output}" if File.exist?(output)
-Dir.mktmpdir("navifast-dmg-") do |directory|
+Dir.mktmpdir("odea-dmg-") do |directory|
   FileUtils.cp_r(File.join(payload, "."), directory, preserve: true)
-  app = File.join(directory, "Navifast.app")
-  abort "expected only the signed Navifast.app input" unless File.directory?(app) &&
-    !File.exist?(File.join(directory, "Fastpotify.app"))
+  app = File.join(directory, "Odea.app")
+  abort "expected only the signed Odea.app input" unless File.directory?(app) &&
+    Dir.glob("*.app", base: directory) == ["Odea.app"]
   File.symlink("/Applications", File.join(directory, "Applications"))
   # Adapted from crmne/spotifast commit 3563c57869264f4514de3c76e4d87ef67f572ade.
   # hdiutil's estimate can be too small, so reserve room for the filesystem.
@@ -21,7 +21,7 @@ Dir.mktmpdir("navifast-dmg-") do |directory|
   size = "#{(megabytes * 3 / 2) + 64}m"
   # HFS+ keeps the distributable image compatible with every supported Mac
   # and avoids APFS creation leaving a working image attached after success.
-  abort "DMG creation failed" unless system("hdiutil", "create", "-volname", "Navifast",
+  abort "DMG creation failed" unless system("hdiutil", "create", "-volname", "Odea",
     "-srcfolder", directory, "-fs", "HFS+", "-format", "UDZO", "-size", size, output)
   abort "DMG verification failed" unless system("hdiutil", "verify", output)
 end

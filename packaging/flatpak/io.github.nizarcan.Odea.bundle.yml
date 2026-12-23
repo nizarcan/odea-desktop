@@ -1,0 +1,38 @@
+# The release workflow's Flatpak: the binary the Linux job built, packaged
+# into the same sandbox as io.github.nizarcan.Odea.yml describes. The
+# job unpacks the release tarball into built/ beside this file first.
+id: io.github.nizarcan.Odea
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: odea
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --socket=pulseaudio
+  - --share=network
+  # Remember the Navidrome login in the desktop credential store.
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.mpris.MediaPlayer2.odea
+  - --own-name=io.github.nizarcan.Odea.Instance
+  - --persist=.local/state
+modules:
+  - name: odea
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 odea /app/bin/odea
+      - install -Dm644 packaging/applications/odea.desktop /app/share/applications/io.github.nizarcan.Odea.desktop
+      - sed -i 's/^Icon=.*$/Icon=io.github.nizarcan.Odea/;s/^StartupWMClass=odea$/StartupWMClass=io.github.nizarcan.Odea/' /app/share/applications/io.github.nizarcan.Odea.desktop
+      - install -Dm644 packaging/icons/odea.svg /app/share/icons/hicolor/scalable/apps/io.github.nizarcan.Odea.svg
+      - install -Dm644 packaging/flatpak/io.github.nizarcan.Odea.metainfo.xml /app/share/metainfo/io.github.nizarcan.Odea.metainfo.xml
+      - install -Dm644 LICENSE /app/share/licenses/odea/LICENSE
+    sources:
+      - type: dir
+        path: built
+      # Metainfo belongs to this packaging checkout, not the portable archive.
+      - type: file
+        path: io.github.nizarcan.Odea.metainfo.xml
+        dest: packaging/flatpak

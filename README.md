@@ -1,9 +1,15 @@
-# Navifast
+# <img src="packaging/icons/odea.svg" width="40" alt=""> Odea
 
-A native Navidrome desktop client written in Rust with Rune. Navifast is
+**Your collection. Press play.**
+
+A native Navidrome desktop client written in Rust with Rune. Odea is
 maintained independently and reuses the original interface, audio DSP and platform integrations from
 [Spotifast](https://github.com/crmne/spotifast), originally by Carmine Paolino.
 Original copyrights and the MIT license are retained.
+
+Odea installs [alongside the previous app](docs/_reference/renaming.md). Sign in
+again to access your server library. Local settings, credentials and downloads
+stay with the previous app. Look for the dial on sign-in and in **Settings → About**.
 
 ## Current status
 
@@ -127,8 +133,8 @@ The current build supports:
   Use **Open downloads offline** on the sign-in screen with the same server and
   username. Completed downloads play and seek locally, including after restart.
 - Basic native media controls.
-- A `navifast` command that controls the running app and prints the playing
-  song: `navifast play-pause`, `navifast like`, `navifast now-playing --raw`.
+- A `odea` command that controls the running app and prints the playing
+  song: `odea play-pause`, `odea like`, `odea now-playing --raw`.
   See [command line](docs/_reference/command-line.md).
 
 This is an early playback build. Tray behavior is not available in the current
@@ -168,7 +174,7 @@ graphics device.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for platform checks. Then run:
 
 ```sh
-cargo run --locked --bin navifast
+cargo run --locked --bin odea
 ```
 
 On macOS, build an optimized app and install it into `/Applications` with:
@@ -179,14 +185,14 @@ make install
 
 This packages the current checkout with its icon and the configured signing
 certificate (or an ad-hoc signature when none is configured),
-then replaces `Navifast.app` only after the build and bundle checks succeed.
-Quit and reopen Navifast to use the new build. To install for your user only,
+then replaces `Odea.app` only after the build and bundle checks succeed.
+Quit and reopen Odea to use the new build. To install for your user only,
 run `make install APPLICATIONS_DIR="$HOME/Applications"`. `make install-cli`
-then links the [`navifast` command](docs/_reference/command-line.md) into
+then links the [`odea` command](docs/_reference/command-line.md) into
 `~/.local/bin`. See [local Mac installation](PACKAGING.md#local-macos-installation)
 for details.
 
-If the window cannot open, check `navifast.log` in the app's state directory
+If the window cannot open, check `odea.log` in the app's state directory
 for the startup error. See [settings and files](docs/_reference/settings-and-files.md)
 for platform locations.
 
@@ -194,7 +200,7 @@ Enter your server's final base URL, username and password. Open an album and
 press **Play**, or double-click a song. Space toggles playback when a text
 field is not focused. Use the transport bar to seek and adjust volume.
 
-Navifast remembers a successful login in the system credential store and signs
+Odea remembers a successful login in the system credential store and signs
 you in automatically on launch. The main window opens while the saved login
 connects, without flashing the login form. **Sign out** forgets it. If the store
 is locked or unavailable, playback still works and a message explains why the
@@ -211,7 +217,7 @@ your server and remembers their artwork IDs for the next launch.
 opaque IDs and a server/account identity hash, without credentials or stream URLs.
 Sign-out deletes it.
 The existing interface and theme preferences use `settings.json`. Both files live under
-Navifast's config directory. Spotify profiles and
+Odea's config directory. Spotify profiles and
 credentials are not imported. The app does not check for updates or contact
 Spotify in normal use. See [privacy](docs/_reference/privacy.md).
 
@@ -219,13 +225,13 @@ Spotify in normal use. See [privacy](docs/_reference/privacy.md).
 
 | Path | Purpose |
 | --- | --- |
-| `src/entrypoint.rs`, `src/navifast.rs` | Application launch and command handling |
+| `src/entrypoint.rs`, `src/odea.rs` | Application launch and command handling |
 | `src/ui/desktop/` | Active Rune views |
 | `src/app/navidrome/desktop.rs`, `src/app/navidrome/desktop/` | Rune desktop integration |
-| `crates/navifast-core/src/app/navidrome.rs`, `crates/navifast-core/src/app/navidrome/` | Navidrome controller state and actions (Rune-free) |
-| `crates/navifast-core/src/navidrome/` | OpenSubsonic requests, streaming and local playback |
-| `crates/navifast-core/src/eq.rs`, `limiter.rs`, `vis.rs` | Shared audio processing and visualizers |
-| `crates/navifast-core/src/settings.rs`, `theme/`, `i18n.rs`, `assets/` | Shared preferences, themes, translations and assets |
+| `crates/odea-core/src/app/navidrome.rs`, `crates/odea-core/src/app/navidrome/` | Navidrome controller state and actions (Rune-free) |
+| `crates/odea-core/src/navidrome/` | OpenSubsonic requests, streaming and local playback |
+| `crates/odea-core/src/eq.rs`, `limiter.rs`, `vis.rs` | Shared audio processing and visualizers |
+| `crates/odea-core/src/settings.rs`, `theme/`, `i18n.rs`, `assets/` | Shared preferences, themes, translations and assets |
 | Other `src/ui/` modules | Shared layout, icon and visualizer helpers |
 | `tests/`, `examples/` | Regression coverage and development utilities |
 | `packaging/`, `.github/` | Current installers, release automation and CI |
@@ -241,7 +247,7 @@ Keep generated binaries, dependency downloads and local QA evidence out of the
 tracked source. Cargo output belongs in the ignored, mbx-managed `target/`;
 packaged output belongs in ignored `dist/`. Local toolchains and reusable caches
 can live in the user's cache directories. `packaging/release-notes/` contains
-Navifast release notes only; upstream history remains in Git and
+Odea release notes only; upstream history remains in Git and
 [Spotifast's releases](https://github.com/crmne/spotifast/releases).
 
 ## Development
@@ -251,7 +257,7 @@ The normal build uses Rune and excludes egui, Fastframe and Spotify crates. Dete
 previews use the same dependency set with the `navidrome-demo` feature:
 
 ```sh
-cargo run --locked --features navidrome-demo --bin navifast -- --demo --demo-navidrome
+cargo run --locked --features navidrome-demo --bin odea -- --demo --demo-navidrome
 ```
 
 Add `--demo-page search`, `--demo-page album:alb0`, `--demo-page settings`, `--demo-show about`,
@@ -261,18 +267,17 @@ Add `--demo-page search`, `--demo-page album:alb0`, `--demo-page settings`, `--d
 Preview sessions use isolated profiles and local fixtures. The preview feature
 adds no alternate renderer or service dependencies.
 
-The current development version is `0.2.1-rc.1`. Release preparation does
-not mean the downloads have been published: use the assets listed on
-[GitHub Releases](https://github.com/nizarcan/navifast/releases), or build from
-source until they are available. Upstream release history is available in the
-credited Spotifast repository.
+Look for `odea-v` downloads on
+[GitHub Releases](https://github.com/nizarcan/odea-desktop/releases), or build
+from source until they are available. Earlier releases install
+the previous app.
 
-The Mac preview is not Developer ID-signed or notarized. After copying Navifast
+The Mac preview is not Developer ID-signed or notarized. After copying Odea
 from the DMG to Applications and trying to open it, macOS may require
 **System Settings → Privacy & Security → Open Anyway**. See the
 [preview installation guide](docs/_guide/download.md#installing-the-mac-preview).
 
-For an optimized binary, run `cargo build --locked --release --bin navifast`.
+For an optimized binary, run `cargo build --locked --release --bin odea`.
 See [PACKAGING.md](PACKAGING.md) for app bundles and
 [the release checklist](packaging/RELEASING.md) for signing and publication.
 Local installations can remember a signing certificate in the ignored

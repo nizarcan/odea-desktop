@@ -1,14 +1,13 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-const COMMAND: (&str, &str) = ("navifast", env!("CARGO_BIN_EXE_navifast"));
+const COMMAND: (&str, &str) = ("odea", env!("CARGO_BIN_EXE_odea"));
 
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        let path =
-            std::env::temp_dir().join(format!("navifast-rename-{:016x}", rand::random::<u64>()));
+        let path = std::env::temp_dir().join(format!("odea-rename-{:016x}", rand::random::<u64>()));
         std::fs::create_dir(&path).unwrap();
         Self(path)
     }
@@ -21,7 +20,7 @@ impl Drop for Scratch {
 }
 
 #[test]
-fn navifast_reports_its_name_and_passes_the_update_version_check() {
+fn odea_reports_its_name_and_passes_the_update_version_check() {
     let (name, binary) = COMMAND;
     let output = Command::new(binary).arg("--version").output().unwrap();
     assert!(output.status.success());
@@ -36,30 +35,29 @@ fn navifast_reports_its_name_and_passes_the_update_version_check() {
             .unwrap()
             .contains(&format!("Usage: {name}"))
     );
-    // The updater's version probe accepts the slug or a legacy name.
-    let config = navifast::updates::CONFIG;
-    assert!(name == config.slug || config.legacy_names.contains(&name));
+    let config = odea::updates::CONFIG;
+    assert_eq!(name, config.slug);
 }
 
 #[cfg(unix)]
 #[test]
-fn symlink_aliases_report_their_invoked_command_without_copying_the_app() {
+fn a_symlink_cannot_impersonate_an_older_product() {
     let scratch = Scratch::new();
-    for name in ["navifast", "fastpotify"] {
+    for name in ["previous", "otherapp"] {
         let alias = scratch.0.join(name);
-        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_navifast"), &alias).unwrap();
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_odea"), &alias).unwrap();
         let output = Command::new(&alias).arg("--version").output().unwrap();
         assert!(output.status.success());
         assert_eq!(
             String::from_utf8(output.stdout).unwrap().trim(),
-            format!("{name} {}", env!("CARGO_PKG_VERSION"))
+            format!("odea {}", env!("CARGO_PKG_VERSION"))
         );
     }
 }
 
 #[test]
 fn existing_preferences_and_historical_fields_survive() {
-    use navifast::settings::{Settings, ThemeChoice};
+    use odea::settings::{Settings, ThemeChoice};
     let scratch = Scratch::new();
     let path = scratch.0.join("settings.json");
     let saved: Settings = serde_json::from_value(serde_json::json!({
@@ -76,9 +74,9 @@ fn existing_preferences_and_historical_fields_survive() {
 #[cfg(target_os = "linux")]
 #[test]
 fn both_commands_forward_controls_to_the_existing_instance_on_a_private_bus() {
-    use navifast::single_instance::{ControlCommand, Outcome};
+    use odea::single_instance::{ControlCommand, Outcome};
 
-    const CHILD: &str = "NAVIFAST_RENAME_PRIVATE_BUS";
+    const CHILD: &str = "ODEA_RENAME_PRIVATE_BUS";
     if std::env::var_os(CHILD).is_none() {
         // A clean build (including Nix) need not have /etc/dbus-1/session.conf.
         // Own the bus configuration too, without loading desktop services.
@@ -132,8 +130,7 @@ fn both_commands_forward_controls_to_the_existing_instance_on_a_private_bus() {
             String::from_utf8_lossy(&result.stderr)
         );
     }
-    let Outcome::Only(guard) =
-        navifast::single_instance::acquire_with_wake(std::sync::Arc::new(|| {}))
+    let Outcome::Only(guard) = odea::single_instance::acquire_with_wake(std::sync::Arc::new(|| {}))
     else {
         panic!("the private bus must start without another instance");
     };

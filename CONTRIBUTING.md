@@ -1,6 +1,6 @@
-# Contributing to Navifast
+# Contributing to Odea
 
-Navifast uses Rune for its native Navidrome desktop. Implement desktop views
+Odea uses Rune for its native Navidrome desktop. Implement desktop views
 in `src/ui/desktop/`. Preserve the current Rune appearance during internal
 refactors. The default build and `navidrome-demo` preview exclude egui,
 Fastframe and Spotify dependencies. Reuse the
@@ -8,7 +8,7 @@ player and DSP, access Navidrome through OpenSubsonic, and keep network and
 decoding work off the UI thread. Do not add a browser
 engine, telemetry or a hosted backend.
 
-Navifast is maintained independently from Spotifast. There is no routine
+Odea is maintained independently from Spotifast. There is no routine
 upstream merge or release synchronization. Keep the original MIT notices and
 README attribution when changing inherited code.
 
@@ -85,7 +85,7 @@ albums and playlists share the same collection layout and track interactions.
 
 ## Pull requests
 
-Keep each pull request to one change. Explain why it belongs in Navifast,
+Keep each pull request to one change. Explain why it belongs in Odea,
 what changed, and how you tested it. Avoid unrelated formatting, refactors,
 generated prose, and large mechanical rewrites.
 
@@ -184,7 +184,7 @@ Translation changes also need `.github/scripts/update-translations.sh --check`,
 using GNU gettext tools with Rust support. Run the script without `--check` when
 translatable source strings change, and review any fuzzy or missing entries in
 the updated PO files. Normal Cargo builds compile the catalogs without gettext
-tools. See [Translating Navifast](docs/_reference/translating.md) for the pilot
+tools. See [Translating Odea](docs/_reference/translating.md) for the pilot
 scope and contributor workflow.
 
 Documentation deployments take their canonical URL from the domain configured

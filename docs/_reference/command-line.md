@@ -1,15 +1,15 @@
 ---
 title: Command Line
-description: Control the running Navifast and read what is playing.
+description: Control the running Odea and read what is playing.
 nav_order: 7
 ---
 
-The `navifast` command controls a Navifast that is already running. It does
+The `odea` command controls a running instance of Odea. It does
 not start a second player: each command reaches the open app, prints a reply
 when there is one, and exits. Use it from a terminal, a launcher such as
 Raycast, a status bar or a keyboard shortcut.
 
-Without a command, `navifast` starts the app, or brings the running one
+Without a command, `odea` starts the app, or brings the running one
 forward.
 
 ## Commands
@@ -30,17 +30,17 @@ forward.
 | `now-playing [--raw]` | Print the playing song |
 | `show` | Bring the window forward |
 
-`navifast --help` and `navifast COMMAND --help` list the same commands.
+`odea --help` and `odea COMMAND --help` list the same commands.
 
 A command exits with status 0 once the app has accepted it, and 1 when no
-Navifast is running or the running one is too old to understand it. The app
+Odea is running or the running one is too old to understand it. The app
 carries the command out as if you had used the matching control, so the window
 and media controls update at once.
 
 ## Now playing
 
 ```console
-$ navifast now-playing
+$ odea now-playing
 ▶ Dracula — Tame Impala  [0:11 / 3:25]
 ```
 
@@ -64,38 +64,38 @@ prints one line of tab-separated fields, or `stopped` when nothing is loaded:
 Tabs and newlines inside names are replaced with spaces, so each field is
 safe to split on tabs. New fields are only ever added at the end. `art_url`
 stays empty because a Navidrome cover link carries your account's request
-token. Navifast 0.2.2 and earlier printed a twelfth `device` field, always
+token. Versions through 0.2.2 printed a twelfth `device` field, always
 `This computer`, and always reported `saved` as `false`.
 
 ```sh
-navifast now-playing --raw | cut -f2,3
+odea now-playing --raw | cut -f2,3
 ```
 
 ## Platforms
 
-**macOS and Windows.** The app listens on loopback port 47163 for control
+**macOS and Windows.** The app listens on loopback port 47164 for control
 commands; nothing outside this computer can reach it. Every request and reply
-is a single line that starts with `navifast:`. This is also how a second
-launch brings the first window forward. On Windows, use `navifast.exe` from
-the folder Navifast was installed in.
+is a single line that starts with `odea:`. This is also how a second
+launch brings the first window forward. On Windows, use `odea.exe` from
+the folder Odea was installed in.
 
 On macOS the command is the app's own executable,
-`/Applications/Navifast.app/Contents/MacOS/Navifast`. The Homebrew cask links
-it as `navifast` on your PATH. With the app from the disk image or
+`/Applications/Odea.app/Contents/MacOS/Odea`. The Homebrew cask links
+it as `odea` on your PATH. With the app from the disk image or
 `make install`, run `make install-cli` from a checkout to link it into
 `~/.local/bin`, or link it yourself:
 
 ```sh
-ln -s /Applications/Navifast.app/Contents/MacOS/Navifast ~/.local/bin/navifast
+ln -s /Applications/Odea.app/Contents/MacOS/Odea ~/.local/bin/odea
 ```
 
 The link follows the app through updates, since they replace the bundle in
 place.
 
 **Linux.** The command reaches the app on the session bus, through the
-`Control` method of `io.github.nizarcan.Navifast.Instance` at
-`/io/github/nizarcan/Navifast/Instance`. It takes the same verb a socket
-request carries, without the `navifast:` prefix, and returns the same reply
-line. The app is also the MPRIS player `navifast`, so desktop media keys and
-`playerctl --player=navifast` work alongside it. In the Flatpak, run
-`flatpak run io.github.nizarcan.Navifast now-playing`.
+`Control` method of `io.github.nizarcan.Odea.Instance` at
+`/io/github/nizarcan/Odea/Instance`. It takes the same verb a socket
+request carries, without the `odea:` prefix, and returns the same reply
+line. The app is also the MPRIS player `odea`, so desktop media keys and
+`playerctl --player=odea` work alongside it. In the Flatpak, run
+`flatpak run io.github.nizarcan.Odea now-playing`.

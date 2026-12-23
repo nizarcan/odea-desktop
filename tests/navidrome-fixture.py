@@ -20,7 +20,7 @@ import wave
 
 REPO = Path(__file__).resolve().parent.parent
 ROOT = REPO / ".cache" / "navidrome-fixture"
-NAME = "navifast-qa-" + hashlib.sha256(str(REPO).encode()).hexdigest()[:10]
+NAME = "odea-qa-" + hashlib.sha256(str(REPO).encode()).hexdigest()[:10]
 # Navidrome 0.64.2. Pin the fixture so server changes cannot silently change QA.
 IMAGE = "deluan/navidrome@sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52"
 
@@ -117,7 +117,7 @@ def start():
             "t": hashlib.md5((credentials["password"] + salt).encode()).hexdigest(),
             "s": salt,
             "v": "1.16.1",
-            "c": "navifast-fixture",
+            "c": "odea-fixture",
             "f": "json",
             "query": "",
             "songCount": 1,
@@ -159,9 +159,9 @@ def main():
     print("Isolated Navidrome 0.64.2 fixture ready at " + config["url"], flush=True)
     if args.action == "test":
         env = os.environ | {
-            "NAVIFAST_TEST_SERVER": config["url"],
-            "NAVIFAST_TEST_USER": config["username"],
-            "NAVIFAST_TEST_PASSWORD": config["password"],
+            "ODEA_TEST_SERVER": config["url"],
+            "ODEA_TEST_USER": config["username"],
+            "ODEA_TEST_PASSWORD": config["password"],
         }
         raise SystemExit(
             subprocess.run(

@@ -366,7 +366,7 @@ mod tests {
             rt.frame(0.);
             assert!(!rt.state.artwork_viewer.saving);
             let root =
-                std::env::temp_dir().join(format!("navifast-art-{:016x}", rand::random::<u64>()));
+                std::env::temp_dir().join(format!("odea-art-{:016x}", rand::random::<u64>()));
             std::fs::create_dir(&root).unwrap();
             for (path, success) in [
                 (root.join("missing/image.png"), false),

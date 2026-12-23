@@ -1,21 +1,21 @@
-//! What the previous release's updater relies on from a new binary: the
-//! update flags are taken out before the argument parser sees them, and
-//! `--apply-update` makes the process the helper before anything else runs.
+//! What the Odea updater relies on from the binary: the update flags are
+//! taken out before the argument parser sees them, and `--apply-update` makes
+//! the process the helper before anything else runs.
 
 use std::process::Command;
 
 /// An update relaunch passes `--update-receipt` (or `--update-error`)
-/// alongside the app's own arguments. Both commands must accept them, which
-/// they only do if the flags are intercepted before clap parses the rest;
-/// `--version` also answers `<command> <version>`, as old helpers check.
+/// alongside the app's own arguments. The command must accept them, which it
+/// only does if the flags are intercepted before clap parses the rest;
+/// `--version` also answers `<command> <version>`, as helpers check.
 #[test]
 fn update_flags_are_intercepted_before_the_arguments_are_parsed() {
-    let program = env!("CARGO_BIN_EXE_navifast");
-    let name = "navifast";
+    let program = env!("CARGO_BIN_EXE_odea");
+    let name = "odea";
     for flags in [
         [
             "--update-receipt",
-            "/missing/.navifast-update-0000000000000000/handoff.json",
+            "/missing/.odea-update-0000000000000000/handoff.json",
         ],
         [
             "--update-error",
@@ -41,12 +41,10 @@ fn update_flags_are_intercepted_before_the_arguments_are_parsed() {
 /// scratch folder that must stay empty).
 #[test]
 fn apply_update_runs_the_helper_before_the_app() {
-    let scratch = std::env::temp_dir().join(format!(
-        "navifast-apply-update-{:016x}",
-        rand::random::<u64>()
-    ));
+    let scratch =
+        std::env::temp_dir().join(format!("odea-apply-update-{:016x}", rand::random::<u64>()));
     std::fs::create_dir(&scratch).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_navifast"))
+    let output = Command::new(env!("CARGO_BIN_EXE_odea"))
         .arg("--apply-update")
         .arg(scratch.join("missing-job.json"))
         .env("HOME", &scratch)

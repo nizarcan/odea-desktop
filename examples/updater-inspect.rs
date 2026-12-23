@@ -3,7 +3,7 @@ fn main() -> anyhow::Result<()> {
         .nth(1)
         .ok_or_else(|| anyhow::anyhow!("Pass the application executable path"))?;
     let path = std::path::PathBuf::from(path).canonicalize()?;
-    let updater = navifast::updates::updater(&navifast::settings::ProxyConfig::System)?;
+    let updater = odea::updates::updater(&odea::settings::ProxyConfig::System)?;
     match updater.installation_at(&path) {
         Ok(installation) => println!("{}", serde_json::to_string(&installation)?),
         Err(error) => println!("Managed or unsupported: {error}"),

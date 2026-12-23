@@ -1,13 +1,14 @@
 ---
-title: Fork Identity
-description: Navifast uses a separate profile and application identity.
+title: Installing Odea alongside the previous app
+description: Odea uses a separate profile and application identity.
 nav_order: 5
 ---
 
-Navifast is a Navidrome fork of the original Spotify client. It does not migrate
-upstream settings, credentials or caches. Its command is `navifast` and its
-package/bundle identity is `io.github.nizarcan.Navifast` where applicable.
+Odea installs separately. Open Odea and sign in to your Navidrome
+server to access your library. Existing settings, credentials, offline files
+and local queues remain with the previous app. Keep it until you have
+verified your library and downloaded anything you need offline.
 
-Installers do not register the Spotify URL scheme or replace upstream package
-names. The inherited compatibility executable remains in source for regression
-tests; current native package manifests do not install its command alias.
+Odea's command is `odea`. Its macOS bundle and Flatpak ID is
+`io.github.nizarcan.Odea`. The two applications use separate profiles and
+update artifacts. See [Settings and Files](/settings-and-files/).

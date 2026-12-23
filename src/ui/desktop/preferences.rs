@@ -487,7 +487,7 @@ pub(super) fn settings(v: &Paint<'_>) -> El {
                     .child(
                         v.button(&v.tr(mark("How to make a theme")), false, |s, tx| {
                             s.dispatch(
-                                Action::OpenUrl("https://nizarcan.github.io/navifast/settings-and-files/#custom-themes".into()),
+                                Action::OpenUrl("https://nizarcan.github.io/odea-desktop/settings-and-files/#custom-themes".into()),
                                 tx,
                             )
                         })
@@ -686,18 +686,24 @@ pub(super) fn settings(v: &Paint<'_>) -> El {
     let about = v.tr(mark("About"));
     let keys = v.tr(mark("Keyboard shortcuts"));
     let source = v.tr(mark("Source code"));
-    let version = concat!("Navifast ", env!("CARGO_PKG_VERSION"));
+    let version = env!("CARGO_PKG_VERSION");
     let built = "Built with Rust and Rune. Playback from your Navidrome library.";
-    if matches(&[&about, &keys, &source, version, built]) {
+    if matches(&[&about, &keys, &source, "Odea", version, built]) {
         visible = true;
         page = page.child(section(
             v,
             &about,
             vec![
-                row().items_center().gap(8.).child(v.logo(40.)).child(
+                row().items_center().gap(8.).child(v.brand_mark(40.)).child(
                     col()
                         .gap(4.)
-                        .child(label(version, 15., 600., v.p.text))
+                        .child(
+                            row()
+                                .items_center()
+                                .gap(8.)
+                                .child(v.brand_wordmark(20.))
+                                .child(label(version, 13., 500., v.p.secondary)),
+                        )
                         .child(label(built, 13., 400., v.p.secondary).wrap()),
                 ),
                 row()

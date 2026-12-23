@@ -4,7 +4,7 @@ description: What the current Navidrome client stores and sends.
 nav_order: 4
 ---
 
-Navifast has no analytics, telemetry, advertising or hosted service. In normal
+Odea has no analytics, telemetry, advertising or hosted service. In normal
 use it contacts only the Navidrome server you configure, using your system
 HTTP proxy settings. Sign-in and playback use `ping`, `getAlbumList2`,
 `getAlbum`, `getCoverArt` and `stream`. Searching sends the term to `search3`
@@ -13,8 +13,8 @@ playlist requests its contents with `getArtist` or `getPlaylist`. The artist
 page also requests the expanded album's tracks and asks your Navidrome server
 for a biography and similar artists with `getArtistInfo2`. Navidrome may use
 the external metadata integrations configured by your server administrator.
-Navifast loads artist images through your server's `getCoverArt` endpoint.
-Navifast reads your favorites with `getStarred2` and sends `star` or `unstar`
+Odea loads artist images through your server's `getCoverArt` endpoint.
+Odea reads your favorites with `getStarred2` and sends `star` or `unstar`
 with the selected item ID to your server. Favorites and ratings are independent. Their latest intended values and completed
 listens are saved in an account-scoped local sync journal, then sent on reconnect.
 Settings > Sync shows pending changes and offers Retry or Dismiss.
@@ -22,7 +22,7 @@ Settings > Sync shows pending changes and offers Retry or Dismiss.
 It sends song IDs and playback start timestamps to your server's `scrobble` endpoint
 for now playing and qualifying listens. It counts consumed audio, excluding pauses,
 buffering and seek jumps. Your server may forward reports to external scrobbling
-services you configured there. Navifast makes no direct connection to those services.
+services you configured there. Odea makes no direct connection to those services.
 Disabling stops new reports and pauses pending completed listens. Now-playing
 notices stay ephemeral. An uncertain completed listen is retained for review and
 never automatically resent, since the server may already have counted it.
@@ -62,12 +62,12 @@ the panel cancels its lookup, and sign-out clears the document and capability ca
 **Use LRCLIB for missing lyrics** is off by default. When explicitly enabled in
 Settings, a missing server result can trigger a direct HTTPS request to
 `lrclib.net/api/get`. It sends only the recording's artist, title, album and duration,
-plus Navifast's name/version and project URL as the client identifier. LRCLIB also
+plus Odea's name/version and project URL as the client identifier. LRCLIB also
 receives the connection's IP address. No Navidrome URL, account, credentials, song
 IDs, audio or artwork are sent. The configured proxy policy applies. Redirects
 are refused. No provider lookup runs for a server hit or server error. Disabling
 the setting cancels pending lookups and removes external lyrics immediately.
-Provider lyrics remain in memory only and are never uploaded or published by Navifast.
+Provider lyrics remain in memory only and are never uploaded or published by Odea.
 
 Track details displays metadata already received from your server and observations
 from the local decoder and configured output stream. Opening it makes no additional
@@ -101,9 +101,9 @@ logs are controlled by the server administrator and may record request URLs.
 
 After a successful sign-in, the server URL, username and password are saved
 together in the system credential store: Keychain on macOS, Credential Manager
-on Windows, or Secret Service on Linux. Navifast restores this login at startup
+on Windows, or Secret Service on Linux. Odea restores this login at startup
 and contacts that server automatically. If storage is unavailable, the password
-remains in memory for the session and Navifast reports the storage failure.
+remains in memory for the session and Odea reports the storage failure.
 Preferences contain the server base URL, username, theme, volume, equalizer
 settings and up to 100 recently played album identifiers, but never the password.
 The recent album order stays on this computer in `navidrome.json`, survives

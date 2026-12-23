@@ -78,7 +78,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
       # No compiler cache: published binaries never build from outputs
       # restored from an Actions cache.
-      - run: cargo build --locked --release --bin navifast --target ${{ matrix.target }}
+      - run: cargo build --locked --release --bin odea --target ${{ matrix.target }}
 
       # The zip and installer must run on a clean Windows machine without a
       # separately installed Visual C++ redistributable.
@@ -86,27 +86,27 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $binary = "target\${{ matrix.target }}\release\navifast.exe"
+          $binary = "target\${{ matrix.target }}\release\odea.exe"
           $imports = & dumpbin /dependents $binary | Out-String
           $runtime = $imports | Select-String -Pattern 'MSVCP[0-9_]*\.dll|VCRUNTIME[0-9_]*\.dll'
-          if ($runtime) { throw "Navifast imports an MSVC runtime:`n$runtime" }
+          if ($runtime) { throw "Odea imports an MSVC runtime:`n$runtime" }
 
       - name: Package
         shell: bash
         run: |
-          name="navifast-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          name="odea-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir -p "dist/$name"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            cp "target/${{ matrix.target }}/release/navifast.exe" "dist/$name/"
+            cp "target/${{ matrix.target }}/release/odea.exe" "dist/$name/"
           else
-            cp "target/${{ matrix.target }}/release/navifast" "dist/$name/"
+            cp "target/${{ matrix.target }}/release/odea" "dist/$name/"
           fi
           cp README.md LICENSE "dist/$name/"
-          cp packaging/navifast-portable.txt "dist/$name/"
+          cp packaging/odea-portable.txt "dist/$name/"
           if [ "${{ runner.os }}" = "Linux" ]; then
             # Desktop integration for package builds and hand-installs.
-            cp --parents packaging/applications/navifast.desktop packaging/icons/navifast.svg "dist/$name/"
-            cp --parents contrib/omarchy/navifast.json.tpl contrib/omarchy/navifast-theme "dist/$name/"
+            cp --parents packaging/applications/odea.desktop packaging/icons/odea.svg "dist/$name/"
+            cp --parents contrib/omarchy/odea.json.tpl contrib/omarchy/odea-theme "dist/$name/"
           fi
           cd dist
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -126,8 +126,8 @@ jobs:
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc "/DVersion=$version" "/DArch=$arch" `
-            "/DBinary=$PWD\target\${{ matrix.target }}\release\navifast.exe" `
-            "/DOutputDir=$PWD\dist" packaging\windows\navifast.iss
+            "/DBinary=$PWD\target\${{ matrix.target }}\release\odea.exe" `
+            "/DOutputDir=$PWD\dist" packaging\windows\odea.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install, launch and remove the Windows release
@@ -136,7 +136,7 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart("v")
           ./packaging/windows/test-install.ps1 -Version $version `
-            -Installer "dist\navifast-v$version-x86_64-pc-windows-msvc-setup.exe"
+            -Installer "dist\odea-v$version-x86_64-pc-windows-msvc-setup.exe"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -163,16 +163,16 @@ jobs:
       # No compiler cache, as in the build job above.
       - name: Build both architectures
         run: |
-          cargo build --locked --release --bin navifast --target aarch64-apple-darwin
-          cargo build --locked --release --bin navifast --target x86_64-apple-darwin
+          cargo build --locked --release --bin odea --target aarch64-apple-darwin
+          cargo build --locked --release --bin odea --target x86_64-apple-darwin
 
       - name: Universal binary
         run: |
           mkdir -p universal
           lipo -create \
-            target/aarch64-apple-darwin/release/navifast \
-            target/x86_64-apple-darwin/release/navifast \
-            -output universal/navifast
+            target/aarch64-apple-darwin/release/odea \
+            target/x86_64-apple-darwin/release/odea \
+            -output universal/odea
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -192,11 +192,11 @@ jobs:
           case "$MACOS_SIGNING_MODE" in
             self-signed)
               bash packaging/macos/with-signing-keychain.sh \
-                bash packaging/macos/bundle.sh universal/navifast dist/macos-input/Navifast.app "$version"
+                bash packaging/macos/bundle.sh universal/odea dist/macos-input/Odea.app "$version"
               ;;
             developer-id|'')
               CODESIGN_IDENTITY=- bash packaging/macos/bundle.sh \
-                universal/navifast dist/macos-input/Navifast.app "$version"
+                universal/odea dist/macos-input/Odea.app "$version"
               ;;
             *) echo "Unknown MACOS_SIGNING_MODE." >&2; exit 1 ;;
           esac
@@ -252,12 +252,12 @@ jobs:
           path: dist
       - name: Unpack the Linux build
         run: |
-          tar xzf dist/navifast-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz -C packaging/flatpak "navifast-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
-          mv packaging/flatpak/navifast-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu packaging/flatpak/built
+          tar xzf dist/odea-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz -C packaging/flatpak "odea-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu"
+          mv packaging/flatpak/odea-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu packaging/flatpak/built
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          manifest-path: packaging/flatpak/io.github.nizarcan.Navifast.bundle.yml
-          bundle: navifast-${{ github.ref_name }}-x86_64.flatpak
+          manifest-path: packaging/flatpak/io.github.nizarcan.Odea.bundle.yml
+          bundle: odea-${{ github.ref_name }}-x86_64.flatpak
           cache: false
           upload-artifact: false
       - uses: actions/upload-artifact@v7
@@ -290,8 +290,8 @@ jobs:
         run: |
           curl --fail --location --retry 3 \
             "https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz" \
-            --output "dist/navifast-${GITHUB_REF_NAME}-source.tar.gz"
-      - name: Navifast release filenames and checksums
+            --output "dist/odea-${GITHUB_REF_NAME}-source.tar.gz"
+      - name: Odea release filenames and checksums
         run: python3 packaging/release-names.py dist "$GITHUB_REF_NAME"
       - uses: ruby/setup-ruby@v1
         with:
@@ -301,18 +301,18 @@ jobs:
       # Updaters that carry the key refuse releases without a valid one.
       - name: Sign checksums
         env:
-          NAVIFAST_UPDATE_SIGNING_KEY: ${{ secrets.NAVIFAST_UPDATE_SIGNING_KEY }}
+          ODEA_UPDATE_SIGNING_KEY: ${{ secrets.ODEA_UPDATE_SIGNING_KEY }}
         run: |
           gem install native-packages --version 0.8.1 --no-document
           native-packages sign-checksums dist/checksums.txt \
             --public-key assets/update-public-key.hex \
-            --key-env NAVIFAST_UPDATE_SIGNING_KEY
+            --key-env ODEA_UPDATE_SIGNING_KEY
           native-packages verify-checksums dist/checksums.txt \
             --public-key assets/update-public-key.hex
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          name: Navifast ${{ github.ref_name }}
+          name: Odea ${{ github.ref_name }}
           # Publish reviewed notes immediately, not a generated PR-only summary.
           body_path: packaging/release-notes/${{ github.ref_name }}.md
           generate_release_notes: false

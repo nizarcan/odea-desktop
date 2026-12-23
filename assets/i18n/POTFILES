@@ -1,9 +1,7 @@
 src/app.rs
-src/i18n.rs
-src/model.rs
-src/settings.rs
-src/theme.rs
-src/theme/custom.rs
+crates/odea-core/src/i18n.rs
+crates/odea-core/src/settings.rs
+crates/odea-core/src/theme/custom.rs
 src/ui/collection.rs
 src/ui/desktop/artist.rs
 src/ui/desktop/autoplay.rs
@@ -19,12 +17,8 @@ src/ui/desktop/transport.rs
 src/ui/keys.rs
 src/ui/mod.rs
 src/ui/navidrome_artist.rs
-src/ui/player_bar.rs
-src/ui/sidebar.rs
-src/ui/topbar.rs
-src/ui/widgets.rs
+crates/odea-core/src/util.rs
 src/util.rs
-src/window.rs
 src/ui/desktop/lyrics.rs
 src/ui/desktop/lyrics_card.rs
 src/app/navidrome/desktop/lyrics_share.rs

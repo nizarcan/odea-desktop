@@ -1,11 +1,11 @@
-# Navifast agent guide
+# Odea agent guide
 
 Follow `CONTRIBUTING.md`; it is the canonical product and contribution policy.
 These instructions add implementation constraints for coding agents.
 
 ## Product boundaries
 
-- Keep Navifast a small native Navidrome client. Do not add a browser engine,
+- Keep Odea a small native Navidrome client. Do not add a browser engine,
   telemetry or a hosted backend. The requested pivot replaces Spotify services.
 - Playback comes from the user's Navidrome library over OpenSubsonic. Discover
   optional server capabilities and validate codec/output support before
@@ -17,12 +17,12 @@ These instructions add implementation constraints for coding agents.
 
 - Build Navidrome views in `src/ui/desktop/`. Route Rune control actions
   through `src/app/navidrome/desktop.rs` to the controller in
-  `crates/navifast-core/src/app/navidrome.rs`. Use `navidrome-demo` for
+  `crates/odea-core/src/app/navidrome.rs`. Use `navidrome-demo` for
   deterministic Rune coverage and screenshots. Do not reintroduce the retired
   egui/Fastframe demo or Spotify service dependencies.
-- Run Navidrome requests in `crates/navifast-core/src/navidrome/backend.rs` and
-  playback in `crates/navifast-core/src/navidrome/player.rs`. Keep blocking work
-  off the UI thread. Keep `crates/navifast-core` free of `rune` and `wgpu` so
+- Run Navidrome requests in `crates/odea-core/src/navidrome/backend.rs` and
+  playback in `crates/odea-core/src/navidrome/player.rs`. Keep blocking work
+  off the UI thread. Keep `crates/odea-core` free of `rune` and `wgpu` so
   backend, audio, and controller tests compile and link without the renderer.
 - Keep platform integrations behind target-specific modules or `cfg` blocks.
   A fix for one platform must keep the other two targets compiling.
@@ -33,7 +33,7 @@ These instructions add implementation constraints for coding agents.
 - For dependency fixes, use a maintainer-owned fork pinned to a commit and
   contribute the fix upstream. Use the fork until a release includes the fix;
   do not copy dependency source into this repository.
-- Navifast patches winit and Rune's other vendored crates (wgpu-hal, naga,
+- Odea patches winit and Rune's other vendored crates (wgpu-hal, naga,
   sctk-adwaita and parley_engine) from the same pinned Rune revision. Rune
   depends on its patched AccessKit adapters by path, so they need no patch here.
   Keep platform behavior intact when updating them, and do not add a competing
@@ -44,12 +44,12 @@ Read `docs/_reference/how-it-connects.md` before changing authentication,
 server requests, credential storage or network behaviour. Read
 `docs/_reference/queue.md` before touching the queue: its rules are the
 contract, and the queue/transport tests in
-`crates/navifast-core/src/navidrome/queue.rs` and
-`crates/navifast-core/src/app/navidrome/queue.rs` enforce them. Read the
+`crates/odea-core/src/navidrome/queue.rs` and
+`crates/odea-core/src/app/navidrome/queue.rs` enforce them. Read the
 nearby module tests before changing a state machine or API fallback.
 
 Follow Navidrome/OpenSubsonic documentation and the implemented capabilities
-in `crates/navifast-core/src/navidrome/`. Do not infer capabilities from the
+in `crates/odea-core/src/navidrome/`. Do not infer capabilities from the
 historical upstream client.
 
 The interface is optimistic, always. A control shows its result the

@@ -2637,77 +2637,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "navifast"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "clap",
- "directories",
- "image",
- "include-po",
- "jiff",
- "log",
- "navifast-core",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "polib",
- "rand 0.9.5",
- "raw-window-handle",
- "reqwest",
- "resvg",
- "ron",
- "rune",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tr",
- "wgpu",
- "windows-sys 0.60.2",
- "winresource",
- "x11rb",
-]
-
-[[package]]
-name = "navifast-core"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "apple-native-keyring-store",
- "base64",
- "clap",
- "directories",
- "env_logger",
- "image",
- "include-po",
- "jiff",
- "keyring-core",
- "log",
- "md-5",
- "mpris-server",
- "notify",
- "open",
- "polib",
- "rand 0.9.5",
- "reqwest",
- "rodio",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "souvlaki",
- "symphonia",
- "sys-locale",
- "tear-pbt",
- "thiserror 2.0.20",
- "tokio",
- "tr",
- "windows-native-keyring-store",
- "windows-sys 0.60.2",
- "zbus",
- "zbus-secret-service-keyring-store",
-]
-
-[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3266,6 +3195,77 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "odea"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "directories",
+ "image",
+ "include-po",
+ "jiff",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "odea-core",
+ "polib",
+ "rand 0.9.5",
+ "raw-window-handle",
+ "reqwest",
+ "resvg",
+ "ron",
+ "rune",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tr",
+ "wgpu",
+ "windows-sys 0.60.2",
+ "winresource",
+ "x11rb",
+]
+
+[[package]]
+name = "odea-core"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "apple-native-keyring-store",
+ "base64",
+ "clap",
+ "directories",
+ "env_logger",
+ "image",
+ "include-po",
+ "jiff",
+ "keyring-core",
+ "log",
+ "md-5",
+ "mpris-server",
+ "notify",
+ "open",
+ "polib",
+ "rand 0.9.5",
+ "reqwest",
+ "rodio",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "souvlaki",
+ "symphonia",
+ "sys-locale",
+ "tear-pbt",
+ "thiserror 2.0.20",
+ "tokio",
+ "tr",
+ "windows-native-keyring-store",
+ "windows-sys 0.60.2",
+ "zbus",
+ "zbus-secret-service-keyring-store",
 ]
 
 [[package]]
