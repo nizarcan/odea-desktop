@@ -1267,3 +1267,70 @@ fn a_reused_decision_the_server_refuses_is_negotiated_again_once() {
         ]
     );
 }
+
+/// Silent 16-bit stereo frames of 4096 samples, without a seek table.
+fn flac_without_seek_table(frames: u32) -> Vec<u8> {
+    fn crc(bytes: &[u8], polynomial: u16, width: u32) -> u16 {
+        let top = 1 << (width - 1);
+        bytes.iter().fold(0, |sum, byte| {
+            (0..8).fold(sum ^ (u16::from(*byte) << (width - 8)), |sum, _| {
+                let shifted = sum << 1;
+                let next = if sum & top != 0 {
+                    shifted ^ polynomial
+                } else {
+                    shifted
+                };
+                if width == 8 { next & 0xff } else { next }
+            })
+        })
+    }
+    let mut file = b"fLaC\x80\0\0\x22".to_vec();
+    file.extend_from_slice(&4096u16.to_be_bytes());
+    file.extend_from_slice(&4096u16.to_be_bytes());
+    file.extend_from_slice(&[0; 6]);
+    let facts = u64::from(RATE) << 44 | 1 << 41 | 15 << 36 | (u64::from(frames) * 4096);
+    file.extend_from_slice(&facts.to_be_bytes());
+    file.extend_from_slice(&[0; 16]);
+    for number in 0..frames {
+        let mut frame = vec![0xff, 0xf8, 0xc9, 0x18];
+        let number = char::from_u32(number).unwrap();
+        frame.extend_from_slice(number.encode_utf8(&mut [0; 4]).as_bytes());
+        frame.push(crc(&frame, 0x07, 8) as u8);
+        for _ in 0..2 {
+            frame.push(2);
+            frame.resize(frame.len() + 8192, 0);
+        }
+        let sum = crc(&frame, 0x8005, 16);
+        frame.extend_from_slice(&sum.to_be_bytes());
+        file.extend_from_slice(&frame);
+    }
+    file
+}
+
+#[test]
+fn rewinding_a_flac_without_a_seek_table_requests_nothing_ahead_of_the_buffer() {
+    let frames = 2_800;
+    let audio = flac_without_seek_table(frames);
+    let (server, ranges) = crate::navidrome::test_server::Server::ranges(audio.clone());
+    let song = Song {
+        id: "flac".into(),
+        suffix: "flac".into(),
+        size: Some(audio.len() as u64),
+        duration: f64::from(frames) * 4096.0 / f64::from(RATE),
+        ..Default::default()
+    };
+    let decoding = Decoding::new(&server.url, song);
+    let second = (RATE as usize * 2).div_ceil(PCM_BLOCK_SAMPLES);
+    let played = decoding.play(0.0, false, 30 * second).unwrap();
+    assert!(pcm_seconds(played.len()) < 40.0);
+    decoding.play(10.0, false, 2 * second).unwrap();
+    let mut held = 0;
+    for (start, end) in ranges.lock().unwrap().iter() {
+        assert!(*start <= held, "{start} is past {held}");
+        held = held.max(*end);
+    }
+    let pcm = decoding
+        .play(decoding.song.duration - 2.0, false, usize::MAX)
+        .unwrap();
+    assert!((pcm_seconds(pcm.len()) - 2.0).abs() < 0.001);
+}

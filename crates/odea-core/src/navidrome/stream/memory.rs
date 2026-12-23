@@ -327,6 +327,7 @@ impl Buffers {
             seekable: entry.converted.is_none(),
             position: 0,
             length: u64::MAX,
+            search_end: u64::MAX,
             start: 0,
             bytes: Arc::from([]),
             failure,
@@ -782,14 +783,14 @@ impl Shared {
         }
     }
 
-    /// Whether memory and the disk cache together hold every byte before `end`.
-    pub(super) fn holds(&self, source: &HttpSource, end: u64) -> bool {
+    /// End of the bytes memory and the disk cache together hold from the start.
+    pub(super) fn held_to(&self, source: &HttpSource) -> u64 {
         let mut position = 0;
         loop {
             let cache = {
                 let mut state = self.lock();
                 let Some(entry) = state.entry(&source.key, source.entry) else {
-                    return false;
+                    return 0;
                 };
                 position = entry.buffered_to(position);
                 entry
@@ -798,12 +799,9 @@ impl Shared {
                     .find(|reader| reader.id == source.reader)
                     .and_then(|reader| reader.origin.as_ref()?.cache.clone())
             };
-            if position >= end {
-                return true;
-            }
             match cache.and_then(|cache| cache.block_end(position)) {
                 Some(next) => position = next,
-                None => return false,
+                None => return position,
             }
         }
     }

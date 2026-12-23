@@ -29,6 +29,8 @@ nav_order: 25
 - Downloads belong to the song. Replacing a source on a seek keeps its request; without a reader it ends within two seconds.
 - An MP3 seek reads every frame before the target only when memory and the disk cache already hold them. Otherwise it estimates the byte
   position from the declared length, so audio can start slightly off in variable-bitrate files; the shown position stays the requested one.
+- A FLAC seek to audio already held searches only the held part of the file. Other seeks in a FLAC without a seek table take a few small
+  requests to find the position.
 - Reads check cancellation every 20 ms and never wait for HTTP. Connecting is limited to 8 seconds and each network read to 15 seconds.
 - An interrupted response resumes after the bytes it delivered. An error is shown once a request delivers nothing; pressing Play retries
   and keeps the buffered bytes. Audio the decoder rejects, or a file that changed on the server, is downloaded again.

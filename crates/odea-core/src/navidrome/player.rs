@@ -407,10 +407,14 @@ fn open_job(
             cache,
         )));
     }
-    let source = HttpSource::open(buffers, &key, request).map_err(|e| e.to_string())?;
+    let mut source = HttpSource::open(buffers, &key, request).map_err(|e| e.to_string())?;
+    let share = plan.decode_position / song.duration;
+    if quality == Quality::Original && song.suffix.eq_ignore_ascii_case("flac") {
+        source.search_held(share);
+    }
     // An accurate MP3 seek reads every frame before the target.
     let mp3 = quality != Quality::Original || song.suffix.eq_ignore_ascii_case("mp3");
-    let estimate = mp3 && !source.holds(plan.decode_position / song.duration);
+    let estimate = mp3 && !source.holds(share);
     let mut opened = Opened::streamed(source, plan.seekable, plan.decode_position, cache);
     if estimate {
         opened.seek = SeekMode::Coarse;

@@ -9,6 +9,9 @@ pub(crate) mod memory;
 
 use memory::{Buffers, Conversion, Request, Runtime, Shared, Ticket};
 
+/// How far a position estimated from the average bitrate may be off.
+const SEARCH_MARGIN: u64 = 1024 * 1024;
+
 #[derive(Clone)]
 pub(crate) struct StreamHttp {
     proxy: crate::settings::ProxyConfig,
@@ -51,6 +54,7 @@ pub struct HttpSource {
     seekable: bool,
     position: u64,
     length: u64,
+    search_end: u64,
     start: u64,
     bytes: Arc<[u8]>,
     failure: Arc<OnceLock<String>>,
@@ -87,8 +91,21 @@ impl HttpSource {
 
     /// Whether reading from the start up to this share of the file needs no request.
     pub(crate) fn holds(&self, share: f64) -> bool {
-        self.shared
-            .holds(self, (self.length as f64 * share.clamp(0.0, 1.0)) as u64)
+        self.shared.held_to(self) >= self.estimate(share)
+    }
+
+    /// A FLAC file without a seek table is searched from the middle of its whole
+    /// length. Ending the search at the held bytes spares requests all over the
+    /// file; a target past that end is still found by reading on.
+    pub(crate) fn search_held(&mut self, share: f64) {
+        let held = self.shared.held_to(self);
+        if held >= self.estimate(share) + SEARCH_MARGIN {
+            self.search_end = held;
+        }
+    }
+
+    fn estimate(&self, share: f64) -> u64 {
+        (self.length as f64 * share.clamp(0.0, 1.0)) as u64
     }
 
     fn fetch(&mut self) -> io::Result<()> {
@@ -163,7 +180,7 @@ impl MediaSource for HttpSource {
         self.seekable
     }
     fn byte_len(&self) -> Option<u64> {
-        self.seekable.then_some(self.length)
+        self.seekable.then_some(self.length.min(self.search_end))
     }
 }
 
