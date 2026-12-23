@@ -1,5 +1,5 @@
 //! Account song counts, aggregated on the library worker with bounded storage.
-use super::api::{Client, PAGE_SIZE, Song};
+use super::api::{Client, Song};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug)]
@@ -225,7 +225,7 @@ impl Client {
             let songs = self.browse_songs_page(offset, STATS_PAGE_SIZE).await?;
             let count = songs.len();
             let added = aggregate.page(songs)?;
-            if count < PAGE_SIZE {
+            if count < STATS_PAGE_SIZE {
                 break;
             }
             if added == 0 {
@@ -379,7 +379,7 @@ mod tests {
                     .parse::<usize>()
                     .unwrap();
                 let count = if offset == 0 || repeated {
-                    PAGE_SIZE
+                    STATS_PAGE_SIZE
                 } else {
                     2
                 };
@@ -403,8 +403,8 @@ mod tests {
                 assert!(result.unwrap_err().contains("repeated a page"));
             } else {
                 let summary = result.unwrap();
-                assert_eq!(summary.total_plays, 124);
-                assert_eq!(summary.estimated_seconds, 7440.);
+                assert_eq!(summary.total_plays, 1004);
+                assert_eq!(summary.estimated_seconds, 60_240.);
                 assert!(summary.refreshed.ends_with(" UTC"));
             }
         }

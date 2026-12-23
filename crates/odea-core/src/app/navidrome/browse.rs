@@ -3,8 +3,8 @@ use super::{App, Request};
 use crate::{
     model::Page,
     navidrome::{
-        api::{Album, PAGE_SIZE, Song},
-        browse::{Artist, Genre, Items, Query},
+        api::{Album, Song},
+        browse::{Artist, Batch, Genre, Items, Query},
     },
 };
 use std::collections::{HashSet, VecDeque};
@@ -219,7 +219,7 @@ impl App {
         request: u64,
         query: Query,
         offset: usize,
-        result: Result<Items, String>,
+        result: Result<Batch, String>,
     ) {
         if session != self.session
             || request != self.browse.serial
@@ -236,8 +236,8 @@ impl App {
         };
         list.loading = false;
         list.pending = None;
-        let items = match result {
-            Ok(items) => items,
+        let Batch { items, more } = match result {
+            Ok(batch) => batch,
             Err(error) => {
                 list.error = Some(error);
                 list.retry_offset = Some(offset);
@@ -287,7 +287,7 @@ impl App {
             list.more = query != Query::Genres
                 && query != Query::Artists
                 && query != Query::Albums(crate::navidrome::albums::Order::Random)
-                && length == PAGE_SIZE;
+                && more;
             if !list.more && !list.seen.is_empty() {
                 list.seen.clear();
                 list.seen.shrink_to_fit();
@@ -328,6 +328,7 @@ impl App {
         }
     }
     fn demo_browse_page(&mut self, offset: usize) {
+        const PAGE_SIZE: usize = 60;
         let query = self.browse.active.clone().unwrap();
         let items = match &query {
             Query::Albums(order) => {
@@ -426,7 +427,9 @@ impl App {
                 )
             }
         };
-        self.browse_result(self.session, self.browse.serial, query, offset, Ok(items));
+        let more = items.len() == PAGE_SIZE;
+        let batch = Batch { items, more };
+        self.browse_result(self.session, self.browse.serial, query, offset, Ok(batch));
     }
 }
 
@@ -434,6 +437,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::navidrome::tests::with_app;
+    use crate::navidrome::api::PAGE_SIZE;
 
     fn open(app: &mut App, page: Page) {
         app.demo = false;
@@ -458,7 +462,7 @@ mod tests {
             app.browse.serial,
             app.browse.active.clone().unwrap(),
             offset,
-            result,
+            result.map(Into::into),
         );
     }
 
@@ -504,7 +508,7 @@ mod tests {
                 stale,
                 Query::Albums(Order::Random),
                 0,
-                Ok(Items::Albums(Vec::new())),
+                Ok(Items::Albums(Vec::new()).into()),
             );
             open(app, page);
             assert_eq!(app.browse.current().unwrap().albums().len(), PAGE_SIZE);
@@ -589,7 +593,7 @@ mod tests {
                 stale,
                 Query::GenreSongs(genre.into()),
                 PAGE_SIZE,
-                Ok(songs(60, 4)),
+                Ok(songs(60, 4).into()),
             );
             assert!(app.browse.current().unwrap().songs().is_empty());
             app.browse_result(
@@ -597,7 +601,7 @@ mod tests {
                 app.browse.serial,
                 Query::GenreSongs("Jazz".into()),
                 0,
-                Ok(songs(500, 1)),
+                Ok(songs(500, 1).into()),
             );
             assert!(app.browse.current().unwrap().loading);
             finish(app, Ok(songs(200, 1)));

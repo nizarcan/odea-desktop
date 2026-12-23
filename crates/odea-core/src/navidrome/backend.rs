@@ -276,7 +276,7 @@ pub enum Event {
         request: u64,
         query: super::browse::Query,
         offset: usize,
-        result: Result<super::browse::Items, String>,
+        result: Result<super::browse::Batch, String>,
     },
     Lyrics {
         session: u64,
@@ -326,7 +326,7 @@ pub enum Event {
         session: u64,
         request: u64,
         offset: usize,
-        result: Result<Vec<Album>, String>,
+        result: Result<super::albums::Batch, String>,
     },
     Album {
         session: u64,
@@ -950,7 +950,10 @@ async fn execute(
         } => Event::RecentAlbums {
             session,
             request,
-            result: client.album_list(0, super::albums::Order::Recent).await,
+            result: client
+                .album_list(0, super::albums::Order::Recent, super::albums::SAMPLE_SIZE)
+                .await
+                .map(|batch| batch.albums),
         },
         Request::Albums {
             session,

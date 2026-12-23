@@ -58,6 +58,30 @@ impl Items {
     }
 }
 
+/// One answer, and whether the list continues after it.
+pub struct Batch {
+    pub items: Items,
+    pub more: bool,
+}
+
+impl From<Items> for Batch {
+    fn from(items: Items) -> Self {
+        Self {
+            more: items.len() == PAGE_SIZE,
+            items,
+        }
+    }
+}
+
+impl From<super::albums::Batch> for Batch {
+    fn from(batch: super::albums::Batch) -> Self {
+        Self {
+            items: Items::Albums(batch.albums),
+            more: batch.more,
+        }
+    }
+}
+
 impl Client {
     /// Flatten the server's index groups, keeping its order (by name, ignoring
     /// leading articles).
@@ -158,18 +182,23 @@ impl Client {
         Ok(songs)
     }
 
-    pub async fn browse(&self, query: &Query, offset: usize) -> Result<Items, String> {
+    pub async fn browse(&self, query: &Query, offset: usize) -> Result<Batch, String> {
         let mut params = vec![("offset", offset.to_string())];
         let (endpoint, container, field) = match query {
             Query::Albums(order) => {
-                return self.album_list(offset, *order).await.map(Items::Albums);
+                let size = if *order == super::albums::Order::Random {
+                    super::albums::SAMPLE_SIZE
+                } else {
+                    PAGE_SIZE
+                };
+                return self.album_list(offset, *order, size).await.map(Into::into);
             }
-            Query::Artists => return self.artists().await.map(Items::Artists),
+            Query::Artists => return self.artists().await.map(|all| Items::Artists(all).into()),
             Query::Songs => {
                 return self
                     .browse_songs_page(offset, PAGE_SIZE)
                     .await
-                    .map(Items::Songs);
+                    .map(|songs| Items::Songs(songs).into());
             }
             Query::Genres => {
                 params.clear();
@@ -180,12 +209,11 @@ impl Client {
                 ("getSongsByGenre", "songsByGenre", "song")
             }
             Query::GenreAlbums(genre) => {
-                params.extend([
-                    ("genre", genre.clone()),
-                    ("type", "byGenre".into()),
-                    ("size", PAGE_SIZE.to_string()),
-                ]);
-                ("getAlbumList2", "albumList2", "album")
+                let params = vec![("genre", genre.clone()), ("type", "byGenre".into())];
+                return self
+                    .album_batch(params, offset, PAGE_SIZE)
+                    .await
+                    .map(Into::into);
             }
         };
         let mut body = self
@@ -204,9 +232,10 @@ impl Client {
             .unwrap_or_else(|| serde_json::json!([]));
         let items = match query {
             Query::GenreSongs(_) => Items::Songs(decode(values)?),
-            Query::GenreAlbums(_) | Query::Albums(_) => Items::Albums(decode(values)?),
             Query::Genres => Items::Genres(decode(values)?),
-            Query::Songs | Query::Artists => unreachable!(),
+            Query::Songs | Query::Artists | Query::GenreAlbums(_) | Query::Albums(_) => {
+                unreachable!()
+            }
         };
         if *query != Query::Genres && items.len() > PAGE_SIZE {
             return Err("The server returned more items than the requested page size.".into());
@@ -220,7 +249,7 @@ impl Client {
         if invalid {
             return Err("The server returned a library item without an identity.".into());
         }
-        Ok(items)
+        Ok(items.into())
     }
 }
 
@@ -238,12 +267,13 @@ mod tests {
             let url = reqwest::Url::parse(&format!("http://localhost{path}")).unwrap();
             let pairs: std::collections::HashMap<_, _> = url.query_pairs().collect();
             assert_eq!(pairs.get("genre").unwrap(), genre);
-            assert_eq!(pairs.get("offset").unwrap(), "60");
+            assert_eq!(pairs.get("offset").unwrap(), "200");
             let body = if url.path().ends_with("getSongsByGenre.view") {
-                assert_eq!(pairs.get("count").unwrap(), "60");
+                assert_eq!(pairs.get("count").unwrap(), "200");
                 br#"{"subsonic-response":{"status":"ok","songsByGenre":{"song":[{"id":"compilation-track","title":"Only this track has the genre"}]}}}"#.as_slice()
             } else {
                 assert_eq!(pairs.get("type").unwrap(), "byGenre");
+                assert_eq!(pairs.get("size").unwrap(), "200");
                 br#"{"subsonic-response":{"status":"ok","albumList2":{}}}"#.as_slice()
             };
             response("200 OK", "", body)
@@ -252,17 +282,19 @@ mod tests {
             Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
         assert_eq!(
             client
-                .browse(&Query::GenreSongs(genre.into()), 60)
+                .browse(&Query::GenreSongs(genre.into()), 200)
                 .await
                 .unwrap()
+                .items
                 .len(),
             1
         );
         assert!(
             client
-                .browse(&Query::GenreAlbums(genre.into()), 60)
+                .browse(&Query::GenreAlbums(genre.into()), 200)
                 .await
                 .unwrap()
+                .items
                 .is_empty()
         );
     }
@@ -286,7 +318,7 @@ mod tests {
         });
         let client =
             Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
-        let Items::Artists(artists) = client.browse(&Query::Artists, 0).await.unwrap() else {
+        let Items::Artists(artists) = client.browse(&Query::Artists, 0).await.unwrap().items else {
             panic!("expected artists");
         };
         let names: Vec<_> = artists.iter().map(|a| a.name.as_str()).collect();
@@ -318,14 +350,64 @@ mod tests {
                 .unwrap();
                 let pairs: std::collections::HashMap<_, _> = url.query_pairs().collect();
                 assert_eq!(pairs.get("query").unwrap(), "");
-                assert_eq!(pairs.get("songOffset").unwrap(), "60");
+                assert_eq!(pairs.get("songOffset").unwrap(), "200");
                 assert_eq!(pairs.get("artistCount").unwrap(), "0");
                 assert_eq!(pairs.get("albumCount").unwrap(), "0");
                 response("200 OK", "", serde_json::json!({"subsonic-response":{"status":"ok","openSubsonic":supported,"searchResult3":{}}}).to_string().as_bytes())
             });
             let client =
                 Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
-            assert_eq!(client.browse(&Query::Songs, 60).await.is_ok(), supported);
+            assert_eq!(client.browse(&Query::Songs, 200).await.is_ok(), supported);
         }
+    }
+
+    /// The size of one real library: 281 albums and 3,014 songs.
+    #[tokio::test]
+    async fn a_whole_library_is_listed_in_few_requests() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = std::sync::Arc::new(AtomicUsize::new(0));
+        let seen = calls.clone();
+        let server = Server::spawn(move |request| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            let path = request.split_whitespace().nth(1).unwrap();
+            let url = reqwest::Url::parse(&format!("http://localhost{path}")).unwrap();
+            let pairs: std::collections::HashMap<_, _> = url.query_pairs().collect();
+            let number = |key: &str| pairs[key].parse::<usize>().unwrap();
+            let songs = url.path().ends_with("search3.view");
+            let (offset, size, total) = if songs {
+                (number("songOffset"), number("songCount"), 3014)
+            } else {
+                (number("offset"), number("size"), 281)
+            };
+            let items: Vec<_> = (offset..(offset + size).min(total))
+                .map(|i| serde_json::json!({"id": i.to_string(), "name": "x", "playCount": 1}))
+                .collect();
+            let body = if songs {
+                serde_json::json!({"status":"ok","openSubsonic":true,"searchResult3":{"song":items}})
+            } else {
+                serde_json::json!({"status":"ok","albumList2":{"album":items}})
+            };
+            let body = serde_json::json!({"subsonic-response": body}).to_string();
+            response("200 OK", "", body.as_bytes())
+        });
+        let client =
+            Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
+        for (query, total, requests) in [
+            (Query::Albums(crate::navidrome::albums::Order::Name), 281, 2),
+            (Query::Songs, 3014, 16),
+        ] {
+            let mut offset = 0;
+            loop {
+                let batch = client.browse(&query, offset).await.unwrap();
+                offset += batch.items.len();
+                if !batch.more {
+                    break;
+                }
+            }
+            assert_eq!(offset, total);
+            assert_eq!(calls.swap(0, Ordering::SeqCst), requests, "5 and 51 before");
+        }
+        assert_eq!(client.listening_stats().await.unwrap().songs_seen, 3014);
+        assert_eq!(calls.swap(0, Ordering::SeqCst), 7);
     }
 }

@@ -31,7 +31,7 @@ pub mod search;
 pub use presentation::{decode, encode};
 
 use crate::navidrome::{
-    api::{Album, Client, CoverSize, PAGE_SIZE, Song},
+    api::{Album, Client, CoverSize, Song},
     backend::{Backend, Event, Request},
     player::{self, Player},
 };
@@ -1101,8 +1101,8 @@ impl App {
                 } if session == self.session && request == self.list_request => {
                     self.list_loading = false;
                     match result {
-                        Ok(albums) => {
-                            self.has_more = albums.len() == PAGE_SIZE;
+                        Ok(crate::navidrome::albums::Batch { albums, more }) => {
+                            self.has_more = more;
                             if offset == 0 {
                                 self.albums = albums;
                                 self.albums_revision = self.albums_revision.wrapping_add(1);

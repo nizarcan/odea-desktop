@@ -58,7 +58,7 @@ Listening statistics are read-only.
   the shared two-slot background budget. Leaving the page or signing out cancels it. It requires `openSubsonic: true`, as Songs browsing does.
 - The summary is cached only for the account session, with no background refresh or persisted listening database. Failed scans
   retain the previous completed summary and timestamp.
-- A page shorter than 60 songs ends the scan. Repeated full pages, more than one million songs or more than 64 MiB of scanned
+- A page shorter than 500 songs ends the scan. Repeated full pages, more than one million songs or more than 64 MiB of scanned
   identifying metadata stop the scan with an error instead of reporting incomplete totals as complete.
 - Each unique song's optional `playCount` contributes once to total plays. Missing counts differ from zero. Album and artist groups use
   stable IDs with duplicate artist credits removed per song; ties use ID order.

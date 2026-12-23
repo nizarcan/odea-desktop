@@ -25,10 +25,12 @@ Library reads share request slots and a navigation cancellation group. Paged que
 
 ## Albums, songs, genres and artists
 
-- Album pages use `getAlbumList2` and `getAlbum`. Songs enumerates `search3` with an empty query, zero artist/album counts and 60-song pages. This follows the
+- Album lists, songs and genres load 200 items per page. A page shorter than that is the last; album lists also end where the server's
+  `x-total-count` header says.
+- Album pages use `getAlbumList2` and `getAlbum`. Songs enumerates `search3` with an empty query and zero artist/album counts. This follows the
   OpenSubsonic empty-query contract and requires the response's `openSubsonic: true` declaration; legacy servers show an unsupported message instead of an
   apparently empty library.
-- Genres uses `getGenres`, then independent `getSongsByGenre` and `getAlbumList2(type=byGenre)` pages of 60. Genre names are passed unchanged, including whitespace, punctuation and Unicode.
+- Genres uses `getGenres`, then independent `getSongsByGenre` and `getAlbumList2(type=byGenre)` pages. Genre names are passed unchanged, including whitespace, punctuation and Unicode.
 - Artists uses one `getArtists` request and flattens its alphabetical index in server order. The endpoint has no paging: the whole list arrives at once.
 - Eight cached query slots share a 20,000-item inactive-page allowance. The active page grows only through demand paging; leaving an oversized
   page evicts it. IDs are deduplicated in server order, and a repeated page stops automatic loading.
@@ -69,7 +71,7 @@ Library reads share request slots and a navigation cancellation group. Paged que
 - Artist links use OpenSubsonic individual credit IDs where present, with the older `artistId` field as fallback for older tracks; album headers and the
   player bar link the legacy field, and names alone never create a link. The artist page uses album-artist IDs from `getArtist` to separate the
   discography from guest appearances.
-- When the server returns only the discography, a paginated song-only `search3` lookup of up to 20 pages or 1,200 songs checks performer IDs and groups
+- When the server returns only the discography, a paginated song-only `search3` lookup of up to 1,200 songs checks performer IDs and groups
   appearances by album ID, stopping at that cap. Both lists are shown newest first by release year, with undated releases last. Opening a release
   loads its songs with `getAlbum`.
 - Artist portraits and visible release covers use the same bounded artwork cache as the library. The artist header requests a 1200-pixel portrait

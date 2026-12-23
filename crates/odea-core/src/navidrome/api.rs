@@ -8,7 +8,8 @@ use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::Sha256;
 
-pub const PAGE_SIZE: usize = 60;
+/// Items per page of a list the user scrolls through. Navidrome allows 500 for albums and genres.
+pub const PAGE_SIZE: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoverSize {
@@ -620,7 +621,7 @@ impl Client {
     async fn checked_response_bytes(
         &self,
         request: reqwest::RequestBuilder,
-    ) -> Result<Vec<u8>, RequestError> {
+    ) -> Result<(Vec<u8>, Option<usize>), RequestError> {
         if self.offline {
             return Err(RequestError::Unsent(
                 "Working offline. Reconnect to use your server.".into(),
@@ -652,6 +653,10 @@ impl Client {
                 "The request was redirected. Use your server's final URL.".into(),
             ));
         }
+        let total = response
+            .headers()
+            .get("x-total-count")
+            .and_then(|value| value.to_str().ok()?.parse().ok());
         let capacity = response
             .content_length()
             .map_or(0, |n| (n as usize).min(MAX_JSON));
@@ -668,14 +673,14 @@ impl Client {
             }
             bytes.extend_from_slice(&chunk);
         }
-        Ok(bytes)
+        Ok((bytes, total))
     }
 
     async fn checked_response(
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<serde_json::Value, RequestError> {
-        let bytes = self.checked_response_bytes(request).await?;
+        let (bytes, _) = self.checked_response_bytes(request).await?;
         envelope(&bytes)
     }
 
@@ -686,7 +691,17 @@ impl Client {
         endpoint: &str,
         params: &[(&str, String)],
     ) -> Result<T, RequestError> {
-        let bytes = self
+        let (body, _) = self.checked_page_typed(endpoint, params).await?;
+        Ok(body)
+    }
+
+    /// Also returns the full list's length, which Navidrome reports for album lists.
+    pub(super) async fn checked_page_typed<T: SubsonicBody>(
+        &self,
+        endpoint: &str,
+        params: &[(&str, String)],
+    ) -> Result<(T, Option<usize>), RequestError> {
+        let (bytes, total) = self
             .checked_response_bytes(self.http.get(self.url(endpoint, params)))
             .await?;
         #[derive(Deserialize)]
@@ -699,7 +714,7 @@ impl Client {
                 response: Some(body),
             }) => {
                 check_status(body.status(), body.error_code())?;
-                Ok(body)
+                Ok((body, total))
             }
             _ => {
                 // Fall back to the generic envelope check to preserve exact protocol error messages.
@@ -736,7 +751,11 @@ impl Client {
         self.request("ping", &[]).await.map(|_| ())
     }
 
-    pub async fn albums(&self, offset: usize, newest: bool) -> Result<Vec<Album>, String> {
+    pub async fn albums(
+        &self,
+        offset: usize,
+        newest: bool,
+    ) -> Result<super::albums::Batch, String> {
         self.album_list(
             offset,
             if newest {
@@ -744,6 +763,7 @@ impl Client {
             } else {
                 super::albums::Order::Name
             },
+            PAGE_SIZE,
         )
         .await
     }
@@ -1065,11 +1085,11 @@ impl Client {
                 self.error.as_ref().and_then(|e| e.code)
             }
         }
-        const MAX_APPEARANCE_PAGES: usize = 20;
+        const MAX_APPEARANCE_SONGS: usize = 1_200;
         let mut releases = Vec::new();
         let mut offset = 0;
         let mut page_starts = HashSet::new();
-        for _ in 0..MAX_APPEARANCE_PAGES {
+        while offset < MAX_APPEARANCE_SONGS {
             let body: Body = self
                 .checked_request_typed(
                     "search3",
@@ -1591,8 +1611,8 @@ mod tests {
             let body = if url.path().ends_with("ping.view") {
                 serde_json::json!({"subsonic-response":{"status":"ok"}})
             } else if url.path().ends_with("getAlbumList2.view") {
-                assert_eq!(q["offset"], "60");
-                assert_eq!(q["size"], "60");
+                assert_eq!(q["offset"], "200");
+                assert_eq!(q["size"], "200");
                 assert_eq!(q["type"], "alphabeticalByName");
                 serde_json::json!({"subsonic-response":{"status":"ok", "albumList2":{"album":[{"id":"a/b", "name":"Album"}]}}})
             } else {
@@ -1614,7 +1634,7 @@ mod tests {
             )
             .unwrap();
             client.ping().await.unwrap();
-            assert_eq!(client.albums(60, false).await.unwrap()[0].id, "a/b");
+            assert_eq!(client.albums(200, false).await.unwrap()[0].id, "a/b");
             let error = client.album("missing").await.unwrap_err();
             assert!(error.contains("Sign-in failed"));
             assert!(!error.contains("secret"));

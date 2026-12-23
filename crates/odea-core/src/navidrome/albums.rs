@@ -1,5 +1,20 @@
 //! Server album orders and inclusive year ranges.
-use super::api::{Album, Client, PAGE_SIZE};
+use super::api::{Album, Client};
+
+/// Albums in one shelf on Home, and in the random selection.
+pub const SAMPLE_SIZE: usize = 60;
+
+pub struct Batch {
+    pub albums: Vec<Album>,
+    pub more: bool,
+}
+
+impl std::ops::Deref for Batch {
+    type Target = [Album];
+    fn deref(&self) -> &[Album] {
+        &self.albums
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Order {
@@ -48,18 +63,29 @@ impl Order {
 }
 
 impl Client {
-    pub async fn album_list(&self, offset: usize, order: Order) -> Result<Vec<Album>, String> {
-        let mut params = vec![
-            ("type", order.name().into()),
-            ("size", PAGE_SIZE.to_string()),
-            ("offset", offset.to_string()),
-        ];
+    pub async fn album_list(
+        &self,
+        offset: usize,
+        order: Order,
+        size: usize,
+    ) -> Result<Batch, String> {
+        let mut params = vec![("type", order.name().into())];
         if let Order::Year { from, to } = order {
             if from == 0 || from > to || to > 9999 {
                 return Err("Enter a valid inclusive year range.".into());
             }
             params.extend([("fromYear", from.to_string()), ("toYear", to.to_string())]);
         }
+        self.album_batch(params, offset, size).await
+    }
+
+    pub(super) async fn album_batch(
+        &self,
+        mut params: Vec<(&str, String)>,
+        offset: usize,
+        size: usize,
+    ) -> Result<Batch, String> {
+        params.extend([("size", size.to_string()), ("offset", offset.to_string())]);
         #[derive(serde::Deserialize)]
         struct AlbumList2 {
             #[serde(default)]
@@ -80,8 +106,8 @@ impl Client {
                 self.error.as_ref().and_then(|e| e.code)
             }
         }
-        let body: Body = self
-            .checked_request_typed("getAlbumList2", &params)
+        let (body, total): (Body, _) = self
+            .checked_page_typed("getAlbumList2", &params)
             .await
             .map_err(|e| e.to_string())?;
         let albums = body
@@ -89,10 +115,14 @@ impl Client {
             .ok_or("The server returned no album list.")?
             .album
             .unwrap_or_default();
-        if albums.len() > PAGE_SIZE || albums.iter().any(|a| a.id.is_empty()) {
+        if albums.len() > size || albums.iter().any(|a| a.id.is_empty()) {
             return Err("The server returned an invalid album page.".into());
         }
-        Ok(albums)
+        let end = offset + albums.len();
+        Ok(Batch {
+            more: albums.len() == size && total.is_none_or(|total| end < total),
+            albums,
+        })
     }
 }
 
@@ -145,7 +175,7 @@ mod tests {
                 assert!(url.path().ends_with("getAlbumList2.view"));
                 assert_eq!(pairs.get("type").unwrap(), order.name());
                 assert_eq!(pairs.get("offset").unwrap(), "0");
-                assert_eq!(pairs.get("size").unwrap(), "60");
+                assert_eq!(pairs.get("size").unwrap(), "200");
                 if let Order::Year { from, to } = order {
                     assert_eq!(pairs.get("fromYear").unwrap(), &from.to_string());
                     assert_eq!(pairs.get("toYear").unwrap(), &to.to_string());
@@ -159,7 +189,29 @@ mod tests {
             });
             let client =
                 Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
-            assert!(client.album_list(0, order).await.unwrap().is_empty());
+            let batch = client.album_list(0, order, 200).await.unwrap();
+            assert!(batch.albums.is_empty() && !batch.more);
+        }
+    }
+    #[tokio::test]
+    async fn a_full_page_ends_the_list_when_the_server_reports_its_length() {
+        for (offset, total, more) in [
+            (0, "", true),
+            (0, "X-Total-Count: 4\r\n", true),
+            (2, "X-Total-Count: 4\r\n", false),
+            (2, "X-Total-Count: many\r\n", true),
+        ] {
+            let server = Server::spawn(move |_| {
+                response(
+                    "200 OK",
+                    total,
+                    br#"{"subsonic-response":{"status":"ok","albumList2":{"album":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}}}"#,
+                )
+            });
+            let client =
+                Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
+            let batch = client.album_list(offset, Order::Name, 2).await.unwrap();
+            assert_eq!(batch.more, more, "{offset} {total}");
         }
     }
 }
