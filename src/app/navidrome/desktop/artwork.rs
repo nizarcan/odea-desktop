@@ -43,9 +43,19 @@ pub(super) struct Covers {
     over_budget: bool,
 }
 
+const ATTEMPTS: u8 = 5;
+
 struct Retry {
     attempts: u8,
     after: Option<Instant>,
+    /// The server has no such cover, so opening the view again cannot help.
+    missing: bool,
+}
+
+impl Retry {
+    fn stopped(&self) -> bool {
+        self.missing || self.attempts >= ATTEMPTS
+    }
 }
 
 impl Covers {
@@ -54,6 +64,13 @@ impl Covers {
     pub fn hold(&mut self, key: &str) -> Rc<()> {
         if let Some(held) = self.held.get(key).and_then(Weak::upgrade) {
             return held;
+        }
+        if self
+            .failures
+            .get(key)
+            .is_some_and(|retry| retry.stopped() && !retry.missing)
+        {
+            self.failures.remove(key);
         }
         let held = Rc::new(());
         self.held.insert(key.to_owned(), Rc::downgrade(&held));
@@ -137,12 +154,12 @@ impl Covers {
         let attempt = self
             .failures
             .get(key)
-            .filter(|r| r.after.is_none())
+            .filter(|r| r.after.is_none() && !r.stopped())
             .map_or(0, |r| r.attempts);
         format!("{key}/{tier}/{attempt}")
     }
 
-    pub fn failed(&mut self, key: &str, now: Instant) {
+    pub fn failed(&mut self, key: &str, missing: bool, now: Instant) {
         if self.failures.len() >= 512 && !self.failures.contains_key(key) {
             self.failures
                 .retain(|k, retry| retry.after.is_some() || self.held.contains_key(k));
@@ -150,9 +167,15 @@ impl Covers {
         let retry = self.failures.entry(key.to_owned()).or_insert(Retry {
             attempts: 0,
             after: None,
+            missing: false,
         });
         retry.attempts = retry.attempts.saturating_add(1);
-        let deadline = now + Duration::from_secs(1 << retry.attempts.min(6));
+        retry.missing |= missing;
+        if retry.stopped() {
+            retry.after = None;
+            return;
+        }
+        let deadline = now + Duration::from_secs(1 << retry.attempts);
         retry.after = Some(deadline);
         self.next_retry_at = Some(
             self.next_retry_at
@@ -210,7 +233,7 @@ impl Covers {
         if self
             .failures
             .get(key)
-            .is_some_and(|retry| retry.after.is_some())
+            .is_some_and(|retry| retry.after.is_some() || retry.stopped())
         {
             return None;
         }
@@ -270,7 +293,7 @@ mod tests {
         let mut covers = Covers::default();
         let now = Instant::now();
         let initial = covers.view_key("art");
-        covers.failed("art", now);
+        covers.failed("art", false, now);
         assert!(covers.visible("art").is_none());
         assert_eq!(
             covers.poll_retries(now),
@@ -282,6 +305,37 @@ mod tests {
         );
         assert_ne!(initial, covers.view_key("art"));
         assert!(matches!(covers.visible("art"), Some(None)));
+    }
+
+    #[test]
+    fn retries_stop_until_the_view_is_opened_again_and_a_missing_cover_never_retries() {
+        let mut covers = Covers::default();
+        let start = Instant::now();
+        // Returns the requests an hour of polling makes for one visible tile.
+        let watch = |covers: &mut Covers, missing| {
+            let _view = covers.hold("art");
+            let mut requests = 0;
+            for second in 0..3600 {
+                let now = start + Duration::from_secs(second);
+                covers.poll_retries(now);
+                if covers.visible("art").is_some() {
+                    requests += 1;
+                    covers.failed("art", missing, now);
+                }
+            }
+            assert_eq!(covers.poll_retries(start), (false, None), "no timer left");
+            requests
+        };
+        assert_eq!(watch(&mut covers, false), 5);
+        assert_eq!(
+            watch(&mut covers, false),
+            5,
+            "opening the view starts again"
+        );
+        assert_eq!(watch(&mut covers, true), 1);
+        assert_eq!(watch(&mut covers, true), 0);
+        covers.retry("art");
+        assert_eq!(watch(&mut covers, true), 1, "an explicit retry asks once");
     }
 
     #[test]

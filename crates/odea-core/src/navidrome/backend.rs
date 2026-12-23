@@ -374,7 +374,7 @@ pub enum Event {
         size: CoverSize,
         session: u64,
         id: String,
-        result: Result<Cover, String>,
+        result: Result<Cover, RequestError>,
     },
     SaveFailed,
 }

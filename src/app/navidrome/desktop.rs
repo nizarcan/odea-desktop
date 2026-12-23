@@ -57,10 +57,10 @@ impl Host for Window {
     fn insert_cover(&self, _: &App, key: String, cover: Cover) {
         self.covers.borrow_mut().insert(key, cover);
     }
-    fn retry_cover(&self, key: &str) -> bool {
+    fn retry_cover(&self, key: &str, last: bool) -> bool {
         self.covers
             .borrow_mut()
-            .failed(key, std::time::Instant::now());
+            .failed(key, last, std::time::Instant::now());
         true
     }
     fn show_window(&self) {

@@ -197,7 +197,7 @@ impl State {
             self.window
                 .covers
                 .borrow_mut()
-                .failed(&key, std::time::Instant::now());
+                .failed(&key, false, std::time::Instant::now());
             return;
         }
         let (w, h) = if flags.contains(&"artwork-portrait") {
@@ -349,7 +349,7 @@ mod tests {
                 .window
                 .covers
                 .borrow_mut()
-                .failed(&key, std::time::Instant::now());
+                .failed(&key, false, std::time::Instant::now());
             assert!(!rt.state.artwork_failed());
             rt.update(|s, tx| s.dispatch(crate::model::Action::SignOut, tx));
             assert!(rt.state.artwork_viewer.open.is_none());

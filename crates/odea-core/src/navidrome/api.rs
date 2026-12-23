@@ -1166,10 +1166,13 @@ impl Client {
         id: &str,
         size: CoverSize,
         etag: Option<&str>,
-    ) -> Result<Option<CoverBytes>, String> {
+    ) -> Result<Option<CoverBytes>, RequestError> {
         if self.offline {
-            return Err("Artwork is unavailable offline.".into());
+            return Err(RequestError::Unsent(
+                "Artwork is unavailable offline.".into(),
+            ));
         }
+        let failed = |error| RequestError::Unconfirmed(network_error(error));
         let mut params = vec![("id", id.into())];
         if size != CoverSize::Original {
             params.push(("size", size.pixels().to_string()));
@@ -1178,12 +1181,11 @@ impl Client {
         if let Some(etag) = etag {
             request = request.header(reqwest::header::IF_NONE_MATCH, etag);
         }
-        let mut response = request
-            .send()
-            .await
-            .map_err(network_error)?
-            .error_for_status()
-            .map_err(network_error)?;
+        let response = request.send().await.map_err(failed)?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Err(RequestError::Missing);
+        }
+        let mut response = response.error_for_status().map_err(failed)?;
         if etag.is_some() && response.status() == reqwest::StatusCode::NOT_MODIFIED {
             return Ok(None);
         }
@@ -1200,11 +1202,15 @@ impl Client {
             .content_length()
             .map_or(0, |n| (n as usize).min(MAX_COVER));
         let mut bytes = Vec::with_capacity(capacity);
-        while let Some(chunk) = response.chunk().await.map_err(network_error)? {
+        while let Some(chunk) = response.chunk().await.map_err(failed)? {
             if bytes.len() + chunk.len() > MAX_COVER {
-                return Err("Artwork is too large.".into());
+                return Err(RequestError::Rejected("Artwork is too large.".into()));
             }
             bytes.extend_from_slice(&chunk);
+        }
+        // Subsonic reports errors as a successful JSON response.
+        if bytes.starts_with(b"{") {
+            envelope(&bytes)?;
         }
         Ok(Some(CoverBytes {
             bytes,

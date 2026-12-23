@@ -24,6 +24,8 @@ hashed names. Authenticated image URLs never enter the interface, preferences or
   allocation, enforces the requested maximum edge while preserving aspect ratio, and rejects unsupported or oversized images.
 - Display textures are capped at 2048 pixels on the longest edge (16 MiB RGBA) for original artwork. The complete image is
   retained without cropping.
+- A failed cover is tried five times with growing delays, then left as a placeholder until its view opens again or the server
+  reconnects. A cover the server does not have is requested once per connection.
 - Server-supplied artwork stays opaque: Odea requests IDs through the configured server and does not fetch external artist image
   URLs.
 

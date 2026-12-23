@@ -1118,11 +1118,12 @@ impl App {
                     size,
                     session,
                     id,
-                    result: Err(_),
-                    ..
+                    result: Err(error),
                 } if session == self.session => {
+                    use crate::navidrome::api::RequestError;
                     let key = presentation::artwork_uri(session, &id, size);
-                    if host.retry_cover(&key) {
+                    let last = matches!(error, RequestError::Missing | RequestError::Unsent(_));
+                    if host.retry_cover(&key, last) {
                         self.requested_covers.remove(&key);
                     }
                 }

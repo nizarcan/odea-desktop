@@ -62,7 +62,7 @@ async fn load(
     client: Client,
     id: &str,
     size: CoverSize,
-) -> Vec<Result<Cover, String>> {
+) -> Vec<Result<Cover, RequestError>> {
     let replies = RefCell::new(Vec::new());
     covers
         .run(size, client, id, None, |reply| {
@@ -72,7 +72,7 @@ async fn load(
     replies.into_inner()
 }
 
-fn shade(reply: &Result<Cover, String>) -> u8 {
+fn shade(reply: &Result<Cover, RequestError>) -> u8 {
     reply.as_ref().ok().unwrap().image.get_pixel(0, 0)[0]
 }
 
@@ -266,4 +266,33 @@ async fn offline_mode_shows_any_saved_size_and_requests_nothing() {
     let missing = load(&covers, offline, "never-seen", CoverSize::Sleeve).await;
     assert!(missing[0].is_err());
     assert_eq!(library.count(), 1);
+}
+
+#[tokio::test]
+async fn a_missing_cover_is_told_apart_from_a_temporary_failure() {
+    let root = Root::new();
+    let library = Library::new(|request| {
+        let error = |code: u64| {
+            serde_json::to_vec(&serde_json::json!({"subsonic-response": {
+                "status": "failed", "error": {"code": code}
+            }}))
+            .unwrap()
+        };
+        if request.contains("id=gone") {
+            response("404 Not Found", "", b"")
+        } else if request.contains("id=deleted") {
+            response("200 OK", "Content-Type: application/json\r\n", &error(70))
+        } else if request.contains("id=rejected") {
+            response("200 OK", "Content-Type: application/json\r\n", &error(0))
+        } else {
+            response("503 Service Unavailable", "", b"")
+        }
+    });
+    let client = library.client("listener");
+    let covers = root.start();
+    for id in ["gone", "deleted", "rejected", "busy"] {
+        let replies = load(&covers, client.clone(), id, CoverSize::Sleeve).await;
+        let missing = matches!(replies[0], Err(RequestError::Missing));
+        assert_eq!(missing, matches!(id, "gone" | "deleted"), "{id}");
+    }
 }

@@ -1,6 +1,6 @@
 //! Cover reads: memory first, then disk, then the server.
 use super::{
-    api::{Client, CoverBytes, CoverSize},
+    api::{Client, CoverBytes, CoverSize, RequestError},
     backend::{Cover, decode_cover},
 };
 use std::sync::Arc;
@@ -50,7 +50,7 @@ impl Covers {
         client: Client,
         id: &str,
         cached: Option<Arc<[u8]>>,
-        publish: impl Fn(Result<Cover, String>),
+        publish: impl Fn(Result<Cover, RequestError>),
     ) {
         if let Some(bytes) = cached {
             return publish(self.decode(bytes, size).await);
@@ -97,19 +97,24 @@ impl Covers {
         id: &str,
         size: CoverSize,
         etag: Option<&str>,
-    ) -> Result<Option<CoverBytes>, String> {
+    ) -> Result<Option<CoverBytes>, RequestError> {
         let _permit = self
             .fetches
             .acquire()
             .await
-            .map_err(|_| "Artwork loading stopped.")?;
+            .map_err(|_| RequestError::Unsent("Artwork loading stopped.".into()))?;
         client.cover(id, size, etag).await
     }
 
-    async fn decode(self: &Arc<Self>, bytes: Arc<[u8]>, size: CoverSize) -> Result<Cover, String> {
+    async fn decode(
+        self: &Arc<Self>,
+        bytes: Arc<[u8]>,
+        size: CoverSize,
+    ) -> Result<Cover, RequestError> {
         self.blocking(move |_| decode_cover(bytes, size))
             .await
             .unwrap_or_else(|| Err("Artwork could not be decoded.".into()))
+            .map_err(RequestError::Rejected)
     }
 
     /// Prefer the exact size, then shrink the closest larger one. Offline, a smaller

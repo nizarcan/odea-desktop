@@ -9,7 +9,8 @@ pub trait Host {
     fn repaint_after(&self, delay: Duration);
     fn insert_cover(&self, app: &App, key: String, cover: Cover);
     /// A renderer with retryable artwork can release its in-flight request.
-    fn retry_cover(&self, _key: &str) -> bool {
+    /// `last` means another attempt in this session cannot succeed.
+    fn retry_cover(&self, _key: &str, _last: bool) -> bool {
         false
     }
     fn local_action(&self, app: &mut App, action: Action);
