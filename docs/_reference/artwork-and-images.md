@@ -36,7 +36,7 @@ hashed names. Authenticated image URLs never enter the interface, preferences or
   contains no ID, server address, account or credential, and another account cannot reuse it.
 - An ID ending in `_` and 16 lowercase hexadecimal digits names its content, so a saved copy needs no request.
 - Any other ID shows its saved copy at once, then asks the server at most once per app session with `If-None-Match`. The image is
-  replaced only when it changed; a failed check keeps it.
+  replaced only when it changed; a failed check keeps it. A full reply that repeats the saved `ETag` is dropped before its body.
 - A larger copy of the same cover, in memory or on disk, is shrunk locally instead of requesting another size.
 - `no-store` responses (placeholders), originals and images that fail validation are never saved.
 - Writes replace files atomically. Damaged files are deleted and fetched again. Disk failures only cost a request.

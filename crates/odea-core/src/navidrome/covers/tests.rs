@@ -136,6 +136,25 @@ async fn unhashed_covers_show_at_once_and_revalidate_once_per_session() {
 }
 
 #[tokio::test]
+async fn a_repeated_etag_leaves_the_body_of_an_unchanged_cover_unread() {
+    let root = Root::new();
+    let headers = "Cache-Control: public, no-cache\r\nETag: \"disc*.*, cover.*\"\r\n";
+    // Only a body that was read could show the other shade.
+    let mut shade_sent = 120;
+    let library = Library::new(move |_| {
+        let body = png(300, std::mem::replace(&mut shade_sent, 90));
+        response("200 OK", headers, &body)
+    });
+    let client = library.client("listener");
+    let id = "dc-album:1";
+    for expected in [1, 2, 3] {
+        let replies = load(&root.start(), client.clone(), id, CoverSize::Sleeve).await;
+        assert_eq!(replies.iter().map(shade).collect::<Vec<_>>(), [120]);
+        assert_eq!(library.count(), expected);
+    }
+}
+
+#[tokio::test]
 async fn a_changed_unhashed_cover_replaces_the_saved_one() {
     let root = Root::new();
     let mut version = 0;

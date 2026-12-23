@@ -1242,16 +1242,21 @@ impl Client {
             return Err(RequestError::Missing);
         }
         let mut response = response.error_for_status().map_err(failed)?;
-        if etag.is_some() && response.status() == reqwest::StatusCode::NOT_MODIFIED {
-            return Ok(None);
-        }
         let header = |name| {
             response
                 .headers()
                 .get(name)
                 .and_then(|value| value.to_str().ok())
         };
-        let etag = header(reqwest::header::ETAG).map(str::to_owned);
+        let served = header(reqwest::header::ETAG);
+        // Navidrome splits If-None-Match at commas, which its tags for disc covers contain, so
+        // it sends those unchanged covers again. Their body is not worth downloading.
+        if etag.is_some()
+            && (response.status() == reqwest::StatusCode::NOT_MODIFIED || served == etag)
+        {
+            return Ok(None);
+        }
+        let etag = served.map(str::to_owned);
         let storable = !header(reqwest::header::CACHE_CONTROL)
             .is_some_and(|value| value.to_ascii_lowercase().contains("no-store"));
         let capacity = response
