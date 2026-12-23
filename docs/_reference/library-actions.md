@@ -27,10 +27,11 @@ Listening statistics are read-only.
 - After sign-in, opening Favorites without a [fresh](library-requests.md#page-freshness) list or a manual refresh calls `getStarred2` for starred songs, albums and artists. The overview and full
   grids share one membership set, and visible cards load `coverArt` through the same artwork cache as Albums.
 - Choosing star or unstar updates views immediately and queues an account-scoped journal job; one sync job runs at a time, so an
-  item has at most one write in flight. The parameter is `id` for a song, `albumId` for an album and `artistId` for an artist; the sync worker
-  checks current state with `getSong`, `getAlbum` or `getArtist` and writes only if needed.
-- After acknowledgement, a fresh `getStarred2` list confirms the change. Successful reads that still disagree are retried with bounded
-  backoff.
+  item has at most one write in flight. The parameter is `id` for a song, `albumId` for an album and `artistId` for an artist.
+- The first attempt sends only `star` or `unstar`. The sync worker reads the item with `getSong`, `getAlbum` or `getArtist` only after a
+  reply was lost or the app closed while sending.
+- An acknowledged change is applied to the held list without reading `getStarred2` again. A list requested before the acknowledgement
+  cannot undo it; a list requested later is accepted, including edits from other clients.
 - Sign-out cancels requests and clears the visible account, while the durable journal retains pending edits for that account. See
   [Sync and scrobbling](sync-and-scrobbling.md).
 
@@ -39,8 +40,8 @@ Listening statistics are read-only.
 - Song and album `userRating` metadata supplies the account's initial rating. Opening a rating menu checks `getSong` or `getAlbum` for edits made in
   other clients.
 - Choosing 1 to 5 or clearing to 0 updates all open menus immediately and queues a desired-state journal job. The sync worker
-  reads current metadata with `getSong` or `getAlbum`, calls `setRating` if needed through the same authenticated client and proxy policy as library
-  requests, and reads back after an uncertain acknowledgement. Favorites use their own endpoints and state.
+  calls `setRating` through the same authenticated client and proxy policy as library requests, and reads the item with `getSong` or `getAlbum`
+  only after an uncertain acknowledgement. Favorites use their own endpoints and state.
 - Writes serialize and coalesce rapid edits to the latest intention. A lagging menu read cannot undo an unsettled desired value;
   once confirmed, a later menu read refreshes the shown rating from the server.
 - Rejected changes keep the intended value and identify the item under Settings > Sync with Retry or Dismiss. A pending durable

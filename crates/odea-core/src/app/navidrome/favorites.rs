@@ -61,6 +61,8 @@ struct Edit {
     // Only a read started after completion can retire this edit.
     after_request: u64,
     durable: bool,
+    /// The journal confirmed the write, so a later read is the newer truth.
+    settled: bool,
 }
 
 pub struct Failure {
@@ -81,6 +83,8 @@ pub struct State {
     pub error: Option<String>,
     request: u64,
     pub(super) age: super::fresh::Age,
+    /// Confirmed writes known when the current read started.
+    known: u64,
     verify_at: Option<Instant>,
     backoff: u32,
 }
@@ -187,16 +191,13 @@ impl State {
         self.set(item.clone(), desired);
         let edit = self.edits.get_mut(&item.uri()).unwrap();
         edit.durable = pending;
+        edit.settled = !pending;
         edit.sending = None;
         if !pending {
             edit.confirmed = Some(desired);
         }
         edit.after_request = self.request;
         self.verify_at = None;
-        if !pending {
-            self.backoff = 0;
-            self.schedule_verify();
-        }
     }
 
     pub fn contains(&self, uri: &str) -> Option<bool> {
@@ -237,6 +238,7 @@ impl State {
             sending: None,
             after_request: self.request,
             durable: false,
+            settled: false,
         });
         edit.desired = desired;
         if edit.sending.is_some() {
@@ -328,6 +330,9 @@ impl State {
         let mut remove_artists = HashSet::new();
         for (uri, edit) in std::mem::take(&mut self.edits) {
             let observed = self.members.contains(&uri);
+            if edit.settled && request > edit.after_request {
+                continue;
+            }
             if !edit.durable && edit.sending.is_none() && request > edit.after_request {
                 // A rejected write may concern an item another client already
                 // changed or deleted. The first subsequent read resolves it.
@@ -391,7 +396,7 @@ impl State {
         if self
             .edits
             .values()
-            .any(|edit| !edit.durable && edit.sending.is_none())
+            .any(|edit| !edit.durable && !edit.settled && edit.sending.is_none())
         {
             self.backoff = self.backoff.saturating_add(1);
             self.schedule_verify();
@@ -570,6 +575,7 @@ impl App {
         }
         state.verify_at = None;
         if let Some(client) = &self.client {
+            state.known = self.sync.journal.as_ref().map_or(0, |j| j.confirmed);
             state.request += 1;
             state.loading = true;
             state.age = Default::default();
@@ -607,7 +613,10 @@ impl App {
                 state.received(request, result);
                 if save && !self.demo {
                     let list = state.cached();
-                    self.sync_command(crate::navidrome::sync::worker::Action::Favorites(list));
+                    let known = state.known;
+                    self.sync_command(crate::navidrome::sync::worker::Action::Favorites(
+                        list, known,
+                    ));
                 }
             }
             Event::FavoriteWritten {

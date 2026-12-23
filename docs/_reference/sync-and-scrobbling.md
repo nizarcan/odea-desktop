@@ -41,8 +41,9 @@ durable journal so temporary failures do not discard intent.
 - One sync job runs at a time, independent of navigation. Favorite and rating keys coalesce by entity; each listening occurrence
   has a boot nonce, occurrence number and start time so two plays of one song remain separate. Now-playing notices never enter the
   journal.
-- A sending checkpoint is persisted before the request. Desired-state jobs read first, write only if needed, and read back after
-  an uncertain acknowledgement. Retry begins with another read. A stale result cannot retire a newer edit; a deleted item or
+- A sending checkpoint is persisted before the request. Desired-state jobs write directly, because repeating them is
+  harmless, and read back after an uncertain acknowledgement. A retry after a lost reply or an interrupted send reads first and
+  writes only if needed; a retry after a definitely unsent request writes directly. A stale result cannot retire a newer edit; a deleted item or
   permanent rejection fails only that entry and leaves other work free.
 - Definitely unsent connection failures and desired-state verification failures back off for 2, 4 and 8 seconds, then wait for
   Retry or reconnect. A restarted sending desired-state edit is safe to reconcile.

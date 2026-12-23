@@ -7,7 +7,7 @@ use crate::navidrome::{
 };
 use std::sync::{Arc, Mutex};
 
-type Log = Arc<Mutex<Vec<String>>>;
+pub(in crate::app::navidrome) type Log = Arc<Mutex<Vec<String>>>;
 
 fn library(failing: Arc<Mutex<bool>>) -> (Server, Log) {
     let log = Log::default();
@@ -37,6 +37,8 @@ fn library(failing: Arc<Mutex<bool>>) -> (Server, Log) {
             }
             "getArtist" => r#""artist":{"name":"Dawn","album":[{"id":"a","name":"First"}]}"#.into(),
             "getArtistInfo2" => r#""artistInfo2":{"biography":"From the library"}"#.into(),
+            "getSong" => r#""song":{"id":"s","title":"One"}"#.into(),
+            "star" | "unstar" | "setRating" => r#""openSubsonic":true"#.into(),
             "search3" => r#""searchResult3":{}"#.into(),
             "getAlbum" => {
                 let id = request.split("id=").nth(1).unwrap();
@@ -54,7 +56,9 @@ fn library(failing: Arc<Mutex<bool>>) -> (Server, Log) {
     (server, log)
 }
 
-fn with_library(test: impl FnOnce(&mut App, &TestHost, &Log, &Mutex<bool>)) {
+pub(in crate::app::navidrome) fn with_library(
+    test: impl FnOnce(&mut App, &TestHost, &Log, &Mutex<bool>),
+) {
     with_app(|app, host| {
         let failing = Arc::new(Mutex::new(false));
         let (server, log) = library(failing.clone());
@@ -89,7 +93,7 @@ fn busy(app: &App) -> bool {
 }
 
 /// Waits for replies, then long enough for a request nobody expected to be logged.
-fn settle(app: &mut App, host: &TestHost) {
+pub(in crate::app::navidrome) fn settle(app: &mut App, host: &TestHost) {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut quiet = Instant::now();
     while quiet.elapsed() < Duration::from_millis(60) {
@@ -101,12 +105,12 @@ fn settle(app: &mut App, host: &TestHost) {
     }
 }
 
-fn open(app: &mut App, host: &TestHost, page: Page) {
+pub(in crate::app::navidrome) fn open(app: &mut App, host: &TestHost, page: Page) {
     app.ui_action(UiAction::Open(page), host);
     settle(app, host);
 }
 
-fn taken(log: &Log) -> Vec<String> {
+pub(in crate::app::navidrome) fn taken(log: &Log) -> Vec<String> {
     let mut seen = std::mem::take(&mut *log.lock().unwrap());
     seen.sort();
     seen

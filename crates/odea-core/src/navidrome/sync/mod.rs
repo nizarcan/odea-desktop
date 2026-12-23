@@ -76,6 +76,9 @@ pub struct Entry {
     pub serial: u64,
     pub status: Status,
     pub attempts: u8,
+    /// An earlier attempt may have reached the server.
+    #[serde(default)]
+    unconfirmed: bool,
 }
 fn deserialize_arc_catalogue<'de, D>(deserializer: D) -> Result<Arc<Catalogue>, D::Error>
 where
@@ -100,6 +103,11 @@ pub struct Journal {
     pub favorites: Arc<Catalogue>,
     #[serde(default)]
     favorite_guards: BTreeMap<String, Work>,
+    /// Favorite writes confirmed since the app started, and the count each guard belongs to.
+    #[serde(skip)]
+    pub confirmed: u64,
+    #[serde(skip)]
+    guard_marks: BTreeMap<String, u64>,
     pub ratings: BTreeMap<String, Work>,
     pub last_sync: Option<u64>,
 }
@@ -112,6 +120,8 @@ impl Journal {
             pending: BTreeMap::new(),
             favorites: Arc::new(Catalogue::default()),
             favorite_guards: BTreeMap::new(),
+            confirmed: 0,
+            guard_marks: BTreeMap::new(),
             ratings: BTreeMap::new(),
             last_sync: None,
         }
@@ -138,6 +148,7 @@ impl Journal {
                 serial: self.serial,
                 status: Status::Pending,
                 attempts: 0,
+                unconfirmed: false,
             },
         );
         Ok(())
@@ -154,6 +165,7 @@ impl Journal {
                 entry.status = if matches!(entry.work, Work::Listen { .. }) {
                     Status::Uncertain("The app closed before this listen was confirmed. It will not be sent again.".into())
                 } else {
+                    entry.unconfirmed = true;
                     Status::Pending
                 };
                 changed = true;
@@ -184,9 +196,13 @@ impl Journal {
                 match &entry.work {
                     Work::Favorite { item, starred } => {
                         Arc::make_mut(&mut self.favorites).show(item, *starred);
-                        if self.favorite_guards.len() >= MAX_ENTRIES {
-                            self.favorite_guards.pop_first();
+                        if self.favorite_guards.len() >= MAX_ENTRIES
+                            && let Some((oldest, _)) = self.favorite_guards.pop_first()
+                        {
+                            self.guard_marks.remove(&oldest);
                         }
+                        self.confirmed += 1;
+                        self.guard_marks.insert(key.into(), self.confirmed);
                         self.favorite_guards.insert(key.into(), entry.work.clone());
                     }
                     work @ Work::Rating { .. } => {
@@ -208,6 +224,7 @@ impl Journal {
                 ) && !(matches!(error, RequestError::Unconfirmed(_))
                     && matches!(entry.work, Work::Listen { .. }));
                 entry.attempts = entry.attempts.saturating_add(1);
+                entry.unconfirmed |= matches!(error, RequestError::Unconfirmed(_));
                 entry.status = if matches!(error, RequestError::Unconfirmed(_))
                     && matches!(entry.work, Work::Listen { .. })
                 {
@@ -237,8 +254,13 @@ impl Journal {
         }
         changed
     }
-    fn observe_favorites(&mut self, mut list: Catalogue) -> bool {
+    /// `known` is how many confirmed writes preceded the read. It already tells their outcome,
+    /// or that of a later edit by another client.
+    fn observe_favorites(&mut self, mut list: Catalogue, known: u64) -> bool {
         let guards_before = self.favorite_guards.len();
+        let marks = &self.guard_marks;
+        self.favorite_guards
+            .retain(|key, _| marks.get(key).is_some_and(|mark| *mark > known));
         if !self.favorite_guards.is_empty() {
             let mut present_songs: std::collections::HashSet<String> =
                 list.song.iter().map(|s| s.id.clone()).collect();
@@ -328,6 +350,8 @@ impl Journal {
             }
         }
         self.favorites = Arc::new(list);
+        let guards = &self.favorite_guards;
+        self.guard_marks.retain(|key, _| guards.contains_key(key));
         self.favorite_guards.len() != guards_before
     }
 }

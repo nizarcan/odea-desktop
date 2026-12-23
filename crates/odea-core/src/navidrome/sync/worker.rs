@@ -11,7 +11,8 @@ pub enum Action {
         scrobbling: bool,
     },
     Enqueue(Work),
-    Favorites(Catalogue),
+    /// A list and how many confirmed favorite writes preceded its request.
+    Favorites(Catalogue, u64),
     Retry(Option<String>),
     Dismiss(String),
     Scrobbling(bool),
@@ -235,7 +236,9 @@ impl Worker {
         self.job = Some(Job {
             key,
             serial: entry.serial,
-            task: tokio::spawn(async move { network::execute(&client, &entry.work).await }),
+            task: tokio::spawn(async move {
+                network::execute(&client, &entry.work, entry.unconfirmed).await
+            }),
         });
     }
     async fn action(&mut self, action: Action) {
@@ -249,7 +252,7 @@ impl Worker {
                 }
                 self.journal_dirty = true;
             }
-            Action::Favorites(mut list) => {
+            Action::Favorites(mut list, known) => {
                 list.song.truncate(super::MAX_ENTRIES);
                 list.album
                     .truncate(super::MAX_ENTRIES.saturating_sub(list.song.len()));
@@ -259,7 +262,7 @@ impl Worker {
                 for album in &mut list.album {
                     album.song.clear();
                 }
-                let guards_changed = self.journal.observe_favorites(list);
+                let guards_changed = self.journal.observe_favorites(list, known);
                 self.favorites_dirty = true;
                 self.journal_dirty |= guards_changed;
             }

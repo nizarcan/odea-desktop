@@ -1,4 +1,4 @@
-//! Read desired state before writing, including after a lost acknowledgement.
+//! Write desired state directly. Read it only when an earlier attempt may have arrived.
 use super::{Item, Work};
 use crate::navidrome::api::{Client, RequestError};
 
@@ -39,11 +39,12 @@ async fn matches(client: &Client, work: &Work) -> Result<bool, RequestError> {
     }
 }
 
-pub(super) async fn execute(client: &Client, work: &Work) -> Result<(), RequestError> {
+/// `check` reads first, because an earlier attempt has no known outcome.
+pub(super) async fn execute(client: &Client, work: &Work, check: bool) -> Result<(), RequestError> {
     if let Work::Listen { report, .. } = work {
         return client.scrobble(report).await;
     }
-    if matches(client, work).await? {
+    if check && matches(client, work).await? {
         return Ok(());
     }
     let written = match work {
@@ -56,6 +57,10 @@ pub(super) async fn execute(client: &Client, work: &Work) -> Result<(), RequestE
     };
     match written {
         Ok(()) => Ok(()),
+        // Removing the star of a deleted item is already satisfied.
+        Err(RequestError::Missing) if matches!(work, Work::Favorite { starred: false, .. }) => {
+            Ok(())
+        }
         Err(RequestError::Unconfirmed(_)) => {
             if matches(client, work).await? {
                 Ok(())

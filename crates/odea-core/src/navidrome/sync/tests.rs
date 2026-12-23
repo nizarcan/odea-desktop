@@ -148,10 +148,14 @@ fn lagging_favorites_cannot_undo_a_completed_durable_checkpoint() {
     journal.enqueue(work.clone()).unwrap();
     let key = work.key();
     journal.finish(&key, journal.pending[&key].serial, Ok(()));
-    journal.observe_favorites(Catalogue::default());
+    let before = journal.confirmed - 1;
+    journal.observe_favorites(Catalogue::default(), before);
     assert_eq!(journal.favorites.song.len(), 1);
-    journal.observe_favorites((*journal.favorites).clone());
-    journal.observe_favorites(Catalogue::default());
+    let mut agreed = journal.clone();
+    agreed.observe_favorites((*journal.favorites).clone(), before);
+    agreed.observe_favorites(Catalogue::default(), before);
+    assert!(agreed.favorites.song.is_empty());
+    journal.observe_favorites(Catalogue::default(), journal.confirmed);
     assert!(
         journal.favorites.song.is_empty(),
         "later edits on another client are visible"
@@ -180,6 +184,7 @@ async fn local_navidrome_sync_confirms_favorites_ratings_and_distinct_listens() 
                 item: Box::new(Item::Song(song.clone())),
                 starred,
             },
+            false,
         )
         .await
         .unwrap();
@@ -203,6 +208,7 @@ async fn local_navidrome_sync_confirms_favorites_ratings_and_distinct_listens() 
                 name: song.title.clone(),
                 value,
             },
+            false,
         )
         .await
         .unwrap();
@@ -271,11 +277,94 @@ async fn lost_write_acknowledgements_reconcile_without_a_second_write() {
         });
         let client =
             Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
-        network::execute(&client, &work).await.unwrap();
-        network::execute(&client, &work).await.unwrap();
+        network::execute(&client, &work, false).await.unwrap();
+        network::execute(&client, &work, true).await.unwrap();
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 }
+#[tokio::test]
+async fn a_first_attempt_only_writes_and_an_interrupted_one_reads_before_writing_again() {
+    for work in [favorite(true), favorite(false), rating(4)] {
+        let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = log.clone();
+        let server = Server::spawn(move |request| {
+            let endpoint = request.split(".view?").next().unwrap();
+            let endpoint = endpoint.trim_start_matches("GET /rest/").to_owned();
+            seen.lock().unwrap().push(endpoint);
+            // The item is unrated, and starred only when the edit removes the star.
+            let mut song = serde_json::json!({"id": "song"});
+            song["starred"] = serde_json::json!("2026-01-01T00:00:00Z");
+            json(serde_json::json!({"status": "ok", "song": song}))
+        });
+        let client =
+            Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off).unwrap();
+        let f = Fixture::new();
+        let path = storage::path(&f.0, &client.scope).unwrap();
+        for interrupted in [false, true] {
+            let mut journal = Journal::new(client.scope.clone());
+            journal.enqueue(work.clone()).unwrap();
+            if interrupted {
+                journal.pending.get_mut(&work.key()).unwrap().status = Status::Sending;
+            }
+            storage::save(&path, &journal).unwrap();
+            let (tx, task, mut events) = actor();
+            send(
+                &tx,
+                1,
+                worker::Action::Open {
+                    root: f.0.clone(),
+                    client: client.clone(),
+                    scrobbling: true,
+                },
+            );
+            until(&mut events, 1, |j| j.pending.is_empty()).await;
+            drop(tx);
+            task.await.unwrap();
+            let requests = std::mem::take(&mut *log.lock().unwrap());
+            let write = match &work {
+                Work::Favorite { starred: true, .. } => "star",
+                Work::Favorite { .. } => "unstar",
+                _ => "setRating",
+            };
+            let expected: &[&str] = match (interrupted, &work) {
+                (false, _) => &[write],
+                (true, Work::Favorite { starred: true, .. }) => &["getSong"],
+                (true, _) => &["getSong", write],
+            };
+            assert_eq!(requests, expected, "every attempt read first before");
+        }
+    }
+}
+
+#[test]
+fn only_attempts_without_a_known_outcome_are_checked_and_old_journals_still_load() {
+    let mut journal = Journal::new("scope".into());
+    journal.enqueue(favorite(true)).unwrap();
+    let key = favorite(true).key();
+    let finish = |journal: &mut Journal, error| {
+        let serial = journal.pending[&key].serial;
+        journal.finish(&key, serial, Err(error));
+        journal.pending[&key].unconfirmed
+    };
+    assert!(!finish(
+        &mut journal,
+        RequestError::Unsent("offline".into())
+    ));
+    assert!(finish(
+        &mut journal,
+        RequestError::Unconfirmed("lost".into())
+    ));
+    assert!(finish(&mut journal, RequestError::Unsent("offline".into())));
+    journal.enqueue(favorite(false)).unwrap();
+    assert!(!journal.pending[&favorite(false).key()].unconfirmed);
+
+    let mut old = serde_json::to_value(&journal).unwrap();
+    let entry = old["pending"][favorite(false).key()].as_object_mut();
+    entry.unwrap().remove("unconfirmed").unwrap();
+    let loaded: Journal = serde_json::from_value(old).unwrap();
+    assert_eq!(loaded.pending.len(), 1);
+}
+
 #[tokio::test]
 async fn an_applied_listen_with_lost_ack_is_never_blindly_retried() {
     let count = Arc::new(AtomicUsize::new(0));
@@ -290,7 +379,7 @@ async fn an_applied_listen_with_lost_ack_is_never_blindly_retried() {
     let mut journal = Journal::new(client.scope.clone());
     journal.enqueue(work.clone()).unwrap();
     let serial = journal.pending[&work.key()].serial;
-    let result = network::execute(&client, &work).await;
+    let result = network::execute(&client, &work, false).await;
     assert!(matches!(result, Err(RequestError::Unconfirmed(_))));
     journal.finish(&work.key(), serial, result);
     journal.retry(None);
@@ -313,13 +402,13 @@ async fn deleted_items_fail_individually_and_a_definite_connection_failure_is_re
     journal.finish(
         &key,
         journal.pending[&key].serial,
-        network::execute(&client, &rating(4)).await,
+        network::execute(&client, &rating(4), false).await,
     );
     assert!(matches!(journal.pending[&key].status, Status::Failed(_)));
     assert_eq!(journal.pending[&listen(2).key()].status, Status::Pending);
     let offline = Client::offline(&server.url, "listener", &ProxyConfig::Off).unwrap();
     assert!(matches!(
-        network::execute(&offline, &listen(2)).await,
+        network::execute(&offline, &listen(2), false).await,
         Err(RequestError::Unsent(_))
     ));
 }
@@ -840,10 +929,14 @@ mod model {
                             ..Default::default()
                         })
                         .collect();
-                    self.journal.observe_favorites(Catalogue {
-                        song,
-                        ..Default::default()
-                    });
+                    let known = self.journal.confirmed;
+                    self.journal.observe_favorites(
+                        Catalogue {
+                            song,
+                            ..Default::default()
+                        },
+                        known,
+                    );
                     for id in ["s0", "s1"] {
                         let key = format!(
                             "favorite:{:?}:{id}",

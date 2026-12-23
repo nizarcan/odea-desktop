@@ -257,7 +257,46 @@ fn durable_favorite_intent_survives_refresh_until_the_worker_confirms_it() {
         assert!(state.verify_at.is_none(), "the journal owns retries");
     }
     state.hold(item, true, false);
+    // This read started before the acknowledgement.
+    state.received(state.request, Ok(snapshot(false)));
+    assert_eq!(state.contains(&uri), Some(true));
+    assert!(
+        state.verify_at.is_none(),
+        "a confirmed write needs no readback"
+    );
     state.request += 1;
-    state.received(state.request, Ok(snapshot(true)));
+    state.received(state.request, Ok(snapshot(false)));
+    assert_eq!(
+        state.contains(&uri),
+        Some(false),
+        "a later edit from another client is visible"
+    );
     assert!(state.edits.is_empty());
+}
+
+#[test]
+fn starring_and_unstarring_each_send_one_request() {
+    use crate::app::navidrome::fresh::tests::{open, settle, taken, with_library};
+    with_library(|app, host, log, _| {
+        app.demo = false;
+        app.open_sync();
+        open(app, host, Page::LikedSongs);
+        assert_eq!(taken(log), ["getStarred2"]);
+        let uri = FavoriteKind::Song.uri("s");
+        for (starred, request) in [(false, "unstar"), (true, "star")] {
+            app.toggle_favorite(&uri);
+            assert_eq!(
+                app.presentation.navidrome_favorites.contains(&uri),
+                Some(starred)
+            );
+            let started = Instant::now();
+            while app.sync.pending() > 0 || started.elapsed() < Duration::from_millis(500) {
+                assert!(started.elapsed() < Duration::from_secs(10));
+                settle(app, host);
+            }
+            assert_eq!(taken(log), [request], "3 before: read, write and full list");
+            let list = &app.presentation.navidrome_favorites.list.song;
+            assert_eq!(list.len(), usize::from(starred));
+        }
+    });
 }
