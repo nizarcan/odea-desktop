@@ -57,7 +57,10 @@ jobs:
       targets: linux-amd64,linux-arm64
       version: ${{ inputs.version }}
       publish: ${{ inputs.publish == true && inputs.version != '' }}
-    secrets: inherit
+    # `inherit` passes nothing to a workflow owned by another account.
+    secrets:
+      HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+      HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
 
   homebrew:
     name: Homebrew install (macOS)
