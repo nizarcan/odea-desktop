@@ -1840,6 +1840,41 @@ fn scrobbling_switch_cancels_reports_and_failures_do_not_interrupt_playback() {
 }
 
 #[test]
+fn administrator_playlist_setting_updates_the_sidebar_and_page_and_is_hidden_from_other_accounts() {
+    let click = rune::accesskit::Action::Click;
+    let has = |rt: &Runtime<State>, key: &str| {
+        rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
+    };
+    for theme in ["dark", "light"] {
+        for width in [760., 1280.] {
+            let mut rt = runtime("settings", &format!("restored,{theme},library-playlists"));
+            rt.set_viewport((width, 1600.), 2.);
+            rt.frame(0.);
+            rt.settle_all();
+            assert!(rt.state.app.presentation.settings.own_playlists_only);
+            assert!(!has(&rt, "library-playlist-list3"));
+            assert!(rt.accessibility_action("own-playlists-toggle", click, None));
+            rt.frame(0.);
+            rt.settle_all();
+            assert!(!rt.state.app.presentation.settings.own_playlists_only);
+            assert!(has(&rt, "library-playlist-list3"));
+            rt.update(|s, tx| {
+                s.dispatch(crate::model::Action::Open(Page::Playlists), tx);
+            });
+            rt.frame(0.);
+            rt.settle_all();
+            assert!(has(&rt, "playlist-list3"));
+        }
+    }
+    let mut rt = runtime("settings", "restored");
+    assert!(has(&rt, "own-playlists-toggle"));
+    rt.update(|s, _| s.app.demo = false);
+    rt.frame(0.);
+    rt.settle_all();
+    assert!(!has(&rt, "own-playlists-toggle"));
+}
+
+#[test]
 fn autoplay_controls_clear_suggestions_and_cancel_pending_reads_in_both_layouts() {
     for theme in ["dark", "light"] {
         for width in [1280., 760.] {

@@ -37,6 +37,8 @@ stores window geometry separately. Automatic update checks are disabled.
   stores an order per mode. Grid, compact rows and sidebar width apply to every mode.
 - `tracklist_style` selects `compact`, `comfortable` or `artwork`. The legacy
   `tracklist_compact` flag remains readable and is true only for Compact.
+- `own_playlists_only` (default `true`) hides other accounts' playlists when you sign in
+  as a Navidrome administrator. It has no effect for other accounts.
 - Local history includes up to 100 recent album IDs, 24 Home collections,
   24 Home artists and ten submitted searches per server and username.
 - Keychain, Credential Manager or Secret Service stores the server URL, username

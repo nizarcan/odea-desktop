@@ -11,6 +11,10 @@ Odea saves playlists, favorites and ratings to the connected Navidrome account.
 Open **Playlists** in the sidebar. Shared and smart playlists appear alongside
 your own. Read-only playlists support playback. **Refresh** reloads the list.
 
+Navidrome gives administrators every account's playlists. Odea shows an
+administrator only the ones they own. To list them all, turn off
+**Settings → Playlists → Show only my playlists**. Other accounts do not have this setting.
+
 | Action | Steps |
 | --- | --- |
 | Play from the start | Open a playlist and select **Play**. |

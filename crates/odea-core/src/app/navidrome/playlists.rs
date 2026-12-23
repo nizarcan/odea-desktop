@@ -1,7 +1,7 @@
 //! Account-scoped playlist browsing, independent of search requests.
 use super::App;
 use crate::model::{Dialog, Loadable, Page};
-use crate::navidrome::api::{Collection, NamedItem, Playlist, Song};
+use crate::navidrome::api::{Collection, NamedItem, Playlist, SearchPart, Song};
 use crate::navidrome::backend::{Event, Request};
 use crate::navidrome::playlists::{Edit, Outcome, Task, same_songs};
 use std::collections::{HashMap, HashSet};
@@ -31,9 +31,28 @@ pub struct Job {
     temporary: Option<String>,
 }
 
+/// The account whose playlists are shown, or `None` to show all of them.
+pub(super) struct OwnerFilter(Option<String>);
+
+impl OwnerFilter {
+    fn shows(&self, playlist: &Playlist) -> bool {
+        self.0.as_ref().is_none_or(|name| playlist.owned_by(name))
+    }
+
+    pub(super) fn visible(&self, playlists: &[Playlist]) -> Vec<NamedItem> {
+        playlists
+            .iter()
+            .filter(|p| self.shows(p))
+            .map(Playlist::named)
+            .collect()
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     pub list: Loadable<Vec<NamedItem>>,
+    /// The last server list before ownership filtering. `list` is what views show.
+    all: Option<Vec<Playlist>>,
     pub refreshing: bool,
     pub error: Option<String>,
     request: u64,
@@ -56,6 +75,31 @@ impl App {
                 || self.presentation.settings.sidebar_visible
                     && self.presentation.settings.library_content
                         != crate::settings::LibraryContent::Albums)
+    }
+
+    pub fn playlist_admin(&self) -> bool {
+        self.client.as_ref().map_or(self.demo, |c| c.is_admin())
+    }
+
+    pub(super) fn playlist_owner_filter(&self) -> OwnerFilter {
+        OwnerFilter(
+            (self.presentation.settings.own_playlists_only && self.playlist_admin())
+                .then(|| self.client.as_ref().map_or("Demo", |c| c.username()).into()),
+        )
+    }
+
+    pub fn set_own_playlists_only(&mut self, enabled: bool) {
+        self.presentation.settings.own_playlists_only = enabled;
+        self.mark_dirty();
+        let owner = self.playlist_owner_filter();
+        let state = &mut self.presentation.navidrome_playlists;
+        if let (Some(list), Some(all)) = (state.list.get_mut(), &state.all) {
+            *list = owner.visible(all);
+            self.playlists_revision = self.playlists_revision.wrapping_add(1);
+            self.apply_playlist_overlays();
+        }
+        self.presentation.navidrome_search.selected = None;
+        self.request_search_part(SearchPart::Playlists, false);
     }
 
     pub fn can_create_playlist(&self) -> bool {
@@ -370,12 +414,13 @@ impl App {
     }
 
     pub(super) fn apply_playlist_overlays(&mut self) {
+        let owner = self.playlist_owner_filter();
         let state = &mut self.presentation.navidrome_playlists;
         if let Some(list) = state.list.get_mut() {
             let mut changed = false;
             for (id, p) in &state.overlays {
                 if let Some(p) = p {
-                    if !list.iter().any(|v| &v.id == id) {
+                    if owner.shows(p) && !list.iter().any(|v| &v.id == id) {
                         list.push(p.named());
                         changed = true;
                     }
@@ -392,7 +437,9 @@ impl App {
         if let Some(destinations) = state.destinations.get_mut() {
             for (id, p) in &state.overlays {
                 if let Some(p) = p {
-                    if !id.starts_with("odea-pending:") && !destinations.iter().any(|v| &v.id == id)
+                    if owner.shows(p)
+                        && !id.starts_with("odea-pending:")
+                        && !destinations.iter().any(|v| &v.id == id)
                     {
                         destinations.push(p.metadata());
                     }
@@ -448,6 +495,7 @@ impl App {
 
     pub(super) fn playlists_event(&mut self, event: Event) {
         let browsing = self.playlist_library_visible();
+        let owner = self.playlist_owner_filter();
         let state = &mut self.presentation.navidrome_playlists;
         match event {
             Event::PlaylistLibrary {
@@ -468,11 +516,19 @@ impl App {
                                 .any(|j| j.pending && j.task.edit.id() == Some(id))
                     });
                 }
-                state.list.refresh(result);
+                state
+                    .list
+                    .refresh(result.as_deref().map(|all| owner.visible(all)));
+                if let Ok(all) = result {
+                    state.all = Some(all);
+                }
                 self.playlists_revision = self.playlists_revision.wrapping_add(1);
             }
             Event::PlaylistDestinations { session, result } if session == self.session => {
-                state.destinations = Loadable::from_result(result);
+                state.destinations = Loadable::from_result(result.map(|mut all| {
+                    all.retain(|p| owner.shows(p));
+                    all
+                }));
             }
             Event::PlaylistEdited {
                 session,
@@ -537,12 +593,13 @@ impl App {
                                 state.overlays.remove(&id);
                             }
                         }
-                        if let Some(destinations) = state.destinations.get_mut() {
-                            if let Some(old) = destinations.iter_mut().find(|old| old.id == p.id) {
-                                *old = p.metadata();
-                            } else {
-                                destinations.push(p.metadata());
-                            }
+                        if let Some(all) = &mut state.all {
+                            upsert(all, &p);
+                        }
+                        if owner.shows(&p)
+                            && let Some(destinations) = state.destinations.get_mut()
+                        {
+                            upsert(destinations, &p);
                         }
                         j.rollback = None;
                     }
@@ -553,6 +610,9 @@ impl App {
                         self.recency_revision = self.recency_revision.wrapping_add(1);
                         self.dirty.get_or_insert_with(Instant::now);
                         state.overlays.insert(id.clone(), None);
+                        if let Some(all) = &mut state.all {
+                            all.retain(|p| p.id != id);
+                        }
                         if let Some(destinations) = state.destinations.get_mut() {
                             destinations.retain(|p| p.id != id);
                         }
@@ -561,13 +621,15 @@ impl App {
                     Err(_) if !j.task.sent => {
                         if let Some(p) = j.rollback.clone() {
                             state.overlays.remove(&p.id);
-                            if let Some(list) = state.list.get_mut()
+                            if owner.shows(&p)
+                                && let Some(list) = state.list.get_mut()
                                 && !list.iter().any(|item| item.id == p.id)
                             {
                                 list.push(p.named());
                                 self.playlists_revision = self.playlists_revision.wrapping_add(1);
                             }
-                            if let Some(destinations) = state.destinations.get_mut()
+                            if owner.shows(&p)
+                                && let Some(destinations) = state.destinations.get_mut()
                                 && !destinations.iter().any(|item| item.id == p.id)
                             {
                                 destinations.push(p.metadata());
@@ -627,6 +689,7 @@ impl App {
 
     #[cfg(feature = "navidrome-demo")]
     pub fn populate_demo_playlists(&mut self, flags: &[&str]) {
+        let owner = self.playlist_owner_filter();
         let state = &mut self.presentation.navidrome_playlists;
         state.refreshing = flags.contains(&"loading");
         state.error = flags
@@ -637,25 +700,42 @@ impl App {
         } else if let Some(error) = &state.error {
             Loadable::Failed(error.clone())
         } else {
-            Loadable::Loaded(if flags.contains(&"empty") {
+            let all = if flags.contains(&"empty") {
                 Vec::new()
             } else {
-                ["Evening drive", "Bonobo favorites", "Evening drive"]
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, name)| NamedItem {
-                        id: format!("list{i}"),
-                        name: name.into(),
-                        cover_art: if i < 2 {
-                            self.albums.get(i).and_then(|a| a.cover_art.clone())
-                        } else {
-                            None
-                        },
-                    })
-                    .collect()
-            })
+                [
+                    ("Evening drive", "Demo"),
+                    ("Bonobo favorites", "Demo"),
+                    ("Evening drive", "Demo"),
+                    ("Kitchen radio", "Robin"),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(i, (name, owner))| Playlist {
+                    id: format!("list{i}"),
+                    name: name.into(),
+                    owner: Some(owner.into()),
+                    cover_art: if i < 2 {
+                        self.albums.get(i).and_then(|a| a.cover_art.clone())
+                    } else {
+                        None
+                    },
+                    ..Default::default()
+                })
+                .collect()
+            };
+            let visible = owner.visible(&all);
+            state.all = Some(all);
+            Loadable::Loaded(visible)
         };
         self.playlists_revision = self.playlists_revision.wrapping_add(1);
+    }
+}
+
+fn upsert(playlists: &mut Vec<Playlist>, playlist: &Playlist) {
+    match playlists.iter_mut().find(|p| p.id == playlist.id) {
+        Some(old) => *old = playlist.metadata(),
+        None => playlists.push(playlist.metadata()),
     }
 }
 
@@ -849,7 +929,7 @@ mod tests {
             app.playlists_event(Event::PlaylistLibrary {
                 session: app.session,
                 request,
-                result: Ok(vec![old.named(), new.named()]),
+                result: Ok(vec![old.clone(), new.clone()]),
             });
             assert_eq!(
                 app.presentation.navidrome_playlists.list.get().unwrap()[0].id,
@@ -906,12 +986,160 @@ mod tests {
     }
 
     #[test]
+    fn administrators_see_only_their_own_playlists_until_the_setting_is_turned_off() {
+        for admin in [true, false] {
+            with_app(|app, host| {
+                let server = Server::spawn(move |request| {
+                    let body = if request.starts_with("GET /rest/getOpenSubsonicExtensions.view?") {
+                        r#"{"status":"ok","openSubsonicExtensions":[]}"#.into()
+                    } else if request.starts_with("GET /rest/getUser.view?") {
+                        format!(
+                            r#"{{"status":"ok","user":{{"username":"Listener","adminRole":{admin}}}}}"#
+                        )
+                    } else if request.starts_with("GET /rest/getPlaylists.view?") {
+                        r#"{"status":"ok","playlists":{"playlist":[{"id":"mine","name":"Mix","owner":"Listener"},{"id":"theirs","name":"Mix","owner":"other","readonly":false}]}}"#.into()
+                    } else {
+                        panic!("unexpected playlist fixture endpoint");
+                    };
+                    response(
+                        "200 OK",
+                        "",
+                        format!(r#"{{"subsonic-response":{body}}}"#).as_bytes(),
+                    )
+                });
+                app.demo = false;
+                app.set_client(
+                    Client::new(&server.url, "listener", "dummy".into(), &ProxyConfig::Off)
+                        .unwrap(),
+                );
+                let receive = |app: &mut App| loop {
+                    match app
+                        .backend
+                        .events
+                        .recv_timeout(Duration::from_secs(5))
+                        .unwrap()
+                    {
+                        event @ (Event::PlaylistLibrary { .. }
+                        | Event::PlaylistDestinations { .. }) => break app.playlists_event(event),
+                        event @ Event::Playlists { .. } => break app.search_event(event),
+                        _ => {}
+                    }
+                };
+                let ids = |list: &Loadable<Vec<NamedItem>>| {
+                    list.get()
+                        .unwrap()
+                        .iter()
+                        .map(|p| p.id.clone())
+                        .collect::<Vec<_>>()
+                };
+                let own: &[&str] = if admin {
+                    &["mine"]
+                } else {
+                    &["mine", "theirs"]
+                };
+
+                app.presentation.search.committed = "mix".into();
+                app.request_search_part(SearchPart::Playlists, true);
+                receive(app);
+                assert_eq!(ids(&app.presentation.navidrome_search.playlists), own);
+                assert_eq!(app.playlist_admin(), admin);
+
+                app.ui_action(UiAction::Open(Page::Playlists), host);
+                receive(app);
+                assert_eq!(ids(&app.presentation.navidrome_playlists.list), own);
+                app.playlist_action(super::Action::LoadDestinations);
+                receive(app);
+                let destinations = &app.presentation.navidrome_playlists.destinations;
+                assert_eq!(destinations.get().unwrap().len(), own.len());
+
+                let revision = app.playlists_revision;
+                app.set_own_playlists_only(false);
+                assert_ne!(app.playlists_revision, revision);
+                let all = ["mine", "theirs"];
+                assert_eq!(ids(&app.presentation.navidrome_playlists.list), all);
+                assert_eq!(ids(&app.presentation.navidrome_search.playlists), all);
+                app.set_own_playlists_only(true);
+                assert_eq!(ids(&app.presentation.navidrome_playlists.list), own);
+                assert_eq!(ids(&app.presentation.navidrome_search.playlists), own);
+            });
+        }
+    }
+
+    #[cfg(feature = "navidrome-demo")]
+    #[test]
+    fn edits_keep_hidden_playlists_hidden_and_created_ones_visible_across_the_setting() {
+        with_app(|app, _| {
+            assert!(app.playlist_admin());
+            app.presentation.open(Page::Playlists);
+            app.populate_demo_playlists(&[]);
+            let ids = |app: &App| {
+                app.presentation
+                    .navidrome_playlists
+                    .list
+                    .get()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p.id.clone())
+                    .collect::<Vec<_>>()
+            };
+            let finish = |app: &mut App, outcome| {
+                let job = app.presentation.navidrome_playlists.jobs.len() - 1;
+                let mut task = app.presentation.navidrome_playlists.jobs[job].task.clone();
+                task.sent = true;
+                app.playlists_event(Event::PlaylistEdited {
+                    session: app.session,
+                    job,
+                    task: Box::new(task),
+                    result: Ok(outcome),
+                });
+            };
+            let hidden = Playlist {
+                id: "list3".into(),
+                name: "Kitchen radio".into(),
+                owner: Some("Robin".into()),
+                readonly: Some(false),
+                ..Default::default()
+            };
+            app.start_playlist_job(
+                hidden.name.clone(),
+                Edit::Append {
+                    id: hidden.id.clone(),
+                    songs: Vec::new().into(),
+                },
+            );
+            finish(app, Outcome::Saved(hidden));
+            assert_eq!(ids(app), ["list0", "list1", "list2"]);
+
+            app.playlist_action(super::Action::Create("New".into()));
+            assert_eq!(ids(app).len(), 4, "a pending creation is shown at once");
+            finish(
+                app,
+                Outcome::Saved(Playlist {
+                    id: "new".into(),
+                    name: "New".into(),
+                    owner: Some("Demo".into()),
+                    ..Default::default()
+                }),
+            );
+            assert_eq!(ids(app), ["list0", "list1", "list2", "new"]);
+            app.set_own_playlists_only(false);
+            assert_eq!(ids(app), ["list0", "list1", "list2", "list3", "new"]);
+            app.start_playlist_job("Mix".into(), Edit::Delete { id: "list1".into() });
+            finish(app, Outcome::Deleted("list1".into()));
+            app.set_own_playlists_only(true);
+            assert_eq!(ids(app), ["list0", "list2", "new"]);
+        });
+    }
+
+    #[test]
     fn accessible_playlists_preserve_ids_order_and_duplicates_and_retry_without_playing() {
         with_app(|app, host| {
             let mut transient = true;
             let server = Server::spawn(move |request| {
                 let body = if request.starts_with("GET /rest/getOpenSubsonicExtensions.view?") {
                     r#"{"status":"ok","openSubsonicExtensions":[]}"#
+                } else if request.starts_with("GET /rest/getUser.view?") {
+                    r#"{"status":"ok","user":{"username":"listener","adminRole":false}}"#
                 } else if request.starts_with("GET /rest/getPlaylists.view?") {
                     r#"{"status":"ok","playlists":{"playlist":[{"id":"shared:/1","name":"Mix","owner":"other","public":true},{"id":"smart:/2","name":"Mix","smart":true}]}}"#
                 } else if request.contains("id=shared%3A%2F1") {
@@ -1022,10 +1250,10 @@ mod tests {
             let event = |request, name: &str| Event::PlaylistLibrary {
                 session,
                 request,
-                result: Ok(vec![NamedItem {
+                result: Ok(vec![Playlist {
                     id: "mix".into(),
                     name: name.into(),
-                    cover_art: None,
+                    ..Default::default()
                 }]),
             };
             app.ui_action(UiAction::CycleLibraryContent, host);
@@ -1089,10 +1317,10 @@ mod tests {
             let event = |request, name: &str| Event::PlaylistLibrary {
                 session,
                 request,
-                result: Ok(vec![NamedItem {
+                result: Ok(vec![Playlist {
                     id: name.into(),
                     name: name.into(),
-                    cover_art: None,
+                    ..Default::default()
                 }]),
             };
             app.playlists_event(event(first, "Current"));

@@ -313,6 +313,13 @@ impl Playlist {
             || (self.readonly.is_none() && self.owner.as_deref() == Some(username))
     }
 
+    /// Navidrome matches sign-in names without case but reports the stored spelling.
+    pub fn owned_by(&self, username: &str) -> bool {
+        self.owner
+            .as_ref()
+            .is_none_or(|owner| owner.to_lowercase() == username.to_lowercase())
+    }
+
     pub fn named(&self) -> NamedItem {
         NamedItem {
             id: self.id.clone(),
@@ -429,6 +436,7 @@ pub struct Client {
     http: reqwest::Client,
     pub scope: String,
     extensions: Arc<tokio::sync::OnceCell<Vec<Extension>>>,
+    admin: Arc<tokio::sync::OnceCell<bool>>,
 }
 
 #[derive(Deserialize)]
@@ -507,6 +515,7 @@ impl Client {
                 .map_err(network_error)?,
             scope,
             extensions: Arc::new(tokio::sync::OnceCell::new()),
+            admin: Arc::new(tokio::sync::OnceCell::new()),
         })
     }
 
@@ -827,10 +836,10 @@ impl Client {
             .ok_or_else(|| "The server returned no search results object.".into())
     }
 
-    pub async fn matching_playlists(&self, query: &str) -> Result<Vec<NamedItem>, String> {
+    pub async fn matching_playlists(&self, query: &str) -> Result<Vec<Playlist>, String> {
         let needle = query.to_lowercase();
         Ok(self
-            .playlists()
+            .playlists_with_role()
             .await?
             .into_iter()
             .filter(|item| item.name.to_lowercase().contains(&needle))
@@ -844,6 +853,26 @@ impl Client {
             .iter()
             .map(Playlist::named)
             .collect())
+    }
+
+    /// Resolves the account's role alongside the list, so rows an administrator
+    /// hides never appear first and vanish later.
+    pub async fn playlists_with_role(&self) -> Result<Vec<Playlist>, String> {
+        let (playlists, _) = tokio::join!(
+            self.playlist_destinations(),
+            self.admin.get_or_try_init(|| async {
+                let body = self
+                    .request("getUser", &[("username", self.username.clone())])
+                    .await?;
+                Ok::<_, String>(user_role(&body["user"], "adminRole").unwrap_or(false))
+            })
+        );
+        playlists
+    }
+
+    /// False until a playlist read has confirmed the role.
+    pub fn is_admin(&self) -> bool {
+        self.admin.get().copied().unwrap_or(false)
     }
 
     pub async fn playlist_destinations(&self) -> Result<Vec<Playlist>, String> {
@@ -1140,12 +1169,8 @@ impl Client {
         if user["username"].as_str() != Some(self.username()) {
             return Err("The server did not confirm this account's download permission.".into());
         }
-        match &user["downloadRole"] {
-            serde_json::Value::Bool(allowed) => Ok(*allowed),
-            serde_json::Value::String(value) if value == "true" => Ok(true),
-            serde_json::Value::String(value) if value == "false" => Ok(false),
-            _ => Err("The server did not report download permission.".into()),
-        }
+        user_role(user, "downloadRole")
+            .ok_or_else(|| "The server did not report download permission.".into())
     }
 
     pub(crate) async fn download_response(
@@ -1191,6 +1216,14 @@ impl Client {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(network_error)
+    }
+}
+
+fn user_role(user: &serde_json::Value, role: &str) -> Option<bool> {
+    match &user[role] {
+        serde_json::Value::Bool(granted) => Some(*granted),
+        serde_json::Value::String(value) => value.parse().ok(),
+        _ => None,
     }
 }
 

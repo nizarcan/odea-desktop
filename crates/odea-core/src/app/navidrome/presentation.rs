@@ -376,6 +376,8 @@ mod tests {
                         br#"{"subsonic-response":{"status":"ok"}}"#.as_slice()
                     } else if request.starts_with("GET /rest/getStarred2.view?") {
                         br#"{"subsonic-response":{"status":"ok","starred2":{}}}"#.as_slice()
+                    } else if request.starts_with("GET /rest/getUser.view?") {
+                        br#"{"subsonic-response":{"status":"ok","user":{"username":"listener","adminRole":false}}}"#.as_slice()
                     } else if request.starts_with("GET /rest/getPlaylists.view?") {
                         br#"{"subsonic-response":{"status":"ok","playlists":{}}}"#.as_slice()
                     } else {

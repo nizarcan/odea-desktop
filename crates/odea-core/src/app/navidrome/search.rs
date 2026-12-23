@@ -147,7 +147,7 @@ impl App {
         self.request_search_part(SearchPart::Playlists, false);
     }
 
-    fn request_search_part(&mut self, part: SearchPart, force_network: bool) {
+    pub(super) fn request_search_part(&mut self, part: SearchPart, force_network: bool) {
         let search = &self.presentation.search;
         if search.committed.is_empty() {
             return;
@@ -187,6 +187,7 @@ impl App {
 
     pub(super) fn search_event(&mut self, event: Event) {
         let serial = self.presentation.search.serial;
+        let owner = self.playlist_owner_filter();
         let state = &mut self.presentation.navidrome_search;
         match event {
             Event::Catalogue {
@@ -201,7 +202,7 @@ impl App {
                 request,
                 result,
             } if session == self.session && request == serial => {
-                state.playlists = Loadable::from_result(result)
+                state.playlists = Loadable::from_result(result.map(|all| owner.visible(&all)))
             }
             Event::Collection {
                 session,

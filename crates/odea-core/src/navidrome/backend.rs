@@ -4,7 +4,7 @@ use std::sync::{Arc, mpsc};
 
 use super::api::{
     Album, ArtistInfo, Catalogue, Client, Collection, CollectionKind, CoverSize, FavoriteKind,
-    NamedItem, RequestError, SearchPart,
+    Playlist, RequestError, SearchPart,
 };
 use crate::credentials::{Grant, Lease, NavidromePassword, Slot, Store};
 
@@ -286,7 +286,7 @@ pub enum Event {
     },
     PlaylistDestinations {
         session: u64,
-        result: Result<Vec<super::api::Playlist>, String>,
+        result: Result<Vec<Playlist>, String>,
     },
     PlaylistEdited {
         session: u64,
@@ -297,7 +297,7 @@ pub enum Event {
     PlaylistLibrary {
         session: u64,
         request: u64,
-        result: Result<Vec<NamedItem>, String>,
+        result: Result<Vec<Playlist>, String>,
     },
     Restored {
         session: u64,
@@ -342,7 +342,7 @@ pub enum Event {
     Playlists {
         session: u64,
         request: u64,
-        result: Result<Vec<NamedItem>, String>,
+        result: Result<Vec<Playlist>, String>,
     },
     Collection {
         session: u64,
@@ -976,7 +976,7 @@ async fn execute(
         },
         Request::PlaylistDestinations { session, client } => Event::PlaylistDestinations {
             session,
-            result: client.playlist_destinations().await,
+            result: client.playlists_with_role().await,
         },
         Request::EditPlaylist {
             session,
@@ -999,7 +999,7 @@ async fn execute(
         } => Event::PlaylistLibrary {
             session,
             request,
-            result: client.playlists().await,
+            result: client.playlists_with_role().await,
         },
         Request::Search {
             session,

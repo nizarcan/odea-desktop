@@ -281,6 +281,30 @@ pub(super) fn settings(v: &Paint<'_>) -> El {
         visible = true;
         page = page.child(section(v, &sync, super::sync::rows(v)));
     }
+    if a.playlist_admin() {
+        let playlists = v.tr(mark("Playlists"));
+        let name = v.tr(mark("Show only my playlists"));
+        let detail = v.tr(mark("Your administrator account can see every playlist on the server. Turn this off to show them all."));
+        if matches(&[&playlists, &name, &detail]) {
+            visible = true;
+            page = page.child(section(
+                v,
+                &playlists,
+                vec![setting(
+                    v,
+                    &name,
+                    &detail,
+                    switch(v, &name, settings.own_playlists_only, |s| {
+                        s.app.set_own_playlists_only(
+                            !s.app.presentation.settings.own_playlists_only,
+                        );
+                    })
+                    .key("own-playlists-toggle"),
+                    40.,
+                )],
+            ));
+        }
+    }
     let playback = v.tr(mark("Playback"));
     let quality = v.tr(mark("Streaming quality"));
     let detail = v.tr(mark(

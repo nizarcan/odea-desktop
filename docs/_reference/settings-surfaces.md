@@ -15,6 +15,11 @@ Settings and library surfaces reuse existing sections, rows, switches, dropdowns
 - The existing responsive Settings layout stacks the control when needed. Selected choices expose their checked state.
 - Disable the player seek slider and timed lyric seek actions together when seeking is unavailable; do not change the player shell or lyric typography.
 
+## Playlists
+
+- Show the **Playlists** section only to Navidrome administrators, between Sync and Playback.
+- Use the existing section, row and switch for **Show only my playlists**. It is on by default and applies immediately.
+
 ## Ratings
 
 - Keep ratings inside existing item menus under a small secondary **Your rating** label.

@@ -263,6 +263,8 @@ pub struct Settings {
     pub lrclib_lyrics: bool,
     /// Report local listening to the signed-in Navidrome account.
     pub scrobbling: bool,
+    /// Administrators receive every account's playlists. Hide the ones they do not own.
+    pub own_playlists_only: bool,
     /// Explicit order per Library shelf. Missing shelves keep their previous
     /// behaviour; selecting another order never deletes the local arrangement.
     pub library_sort: std::collections::BTreeMap<LibraryShelf, LibrarySort>,
@@ -350,6 +352,7 @@ impl Default for Settings {
             check_for_updates: true,
             lrclib_lyrics: false,
             scrobbling: true,
+            own_playlists_only: true,
             library_sort: std::collections::BTreeMap::new(),
             zoom: 1.0,
             eq_on: false,
@@ -1005,6 +1008,16 @@ mod tests {
         let restored: Settings =
             serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
         assert!(!restored.scrobbling);
+    }
+
+    #[test]
+    fn own_playlists_only_defaults_on_for_existing_settings_and_round_trips() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(settings.own_playlists_only);
+        settings.own_playlists_only = false;
+        let restored: Settings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(!restored.own_playlists_only);
     }
 
     #[test]

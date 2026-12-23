@@ -15,7 +15,7 @@ Odea has no analytics, telemetry, advertising or hosted service. It contacts you
 | LRCLIB (`lrclib.net/api/get`) | Only when **Use LRCLIB for missing lyrics** is explicitly enabled and your server has no lyrics | Sends artist, title, album, duration, Odea name/version and project URL; LRCLIB also receives your IP address. No Navidrome URL, account, credentials, song IDs, audio or artwork are sent. |
 | System proxy | When configured on your computer | Odea uses system proxy settings (environment variables, plus OS proxy settings on macOS and Windows) for server, stream, download and LRCLIB requests. Odea has no separate proxy screen. |
 
-- Core calls include `ping`, `getAlbumList2`, `getAlbum`, `getSong`, `getCoverArt`, `stream`, `search3`, `getPlaylists`,
+- Core calls include `ping`, `getAlbumList2`, `getAlbum`, `getSong`, `getCoverArt`, `stream`, `search3`, `getUser`, `getPlaylists`,
   `getPlaylist`, `getStarred2`, `star`/`unstar`, `getArtist`, `getArtistInfo2`, `setRating` and `scrobble`; requests carry IDs, search
   terms, ratings, scrobble timestamps and other operation parameters as needed.
 - Subsonic authentication sends your username, a fresh random salt and a token derived from your password with every request. Odea accepts

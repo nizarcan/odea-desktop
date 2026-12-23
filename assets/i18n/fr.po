@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Odea\n"
 "Report-Msgid-Bugs-To: https://github.com/nizarcan/odea-desktop/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-23 14:39+0300\n"
+"POT-Creation-Date: 2026-12-23 23:24+0300\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: Odea contributors\n"
 "Language-Team: French\n"
@@ -82,7 +82,7 @@ msgid "Light"
 msgstr "Clair"
 
 #: crates/odea-core/src/settings.rs:148 src/ui/desktop/preferences.rs:153
-#: src/ui/desktop/preferences.rs:470
+#: src/ui/desktop/preferences.rs:494
 msgid "Follow system"
 msgstr "Suivre le système"
 
@@ -165,7 +165,7 @@ msgstr "Afficher plus"
 #: src/ui/desktop/library.rs:1896 src/ui/desktop/library.rs:2234
 #: src/ui/desktop/library.rs:2362 src/ui/desktop/library.rs:2391
 #: src/ui/desktop/playlists.rs:166 src/ui/desktop/playlists.rs:273
-#: src/ui/desktop/preferences.rs:318 src/ui/desktop/preferences.rs:390
+#: src/ui/desktop/preferences.rs:342 src/ui/desktop/preferences.rs:414
 #: src/ui/desktop/ratings.rs:106 src/ui/desktop/scrobble.rs:36
 #: src/ui/desktop/artwork.rs:42 src/ui/desktop/downloads.rs:49
 #: src/ui/desktop/downloads.rs:100 src/ui/desktop/sync.rs:128
@@ -206,7 +206,7 @@ msgstr "Albums"
 msgid "Singles & EPs"
 msgstr "Singles et EP"
 
-#: src/ui/desktop/artist.rs:427 src/ui/desktop/preferences.rs:686
+#: src/ui/desktop/artist.rs:427 src/ui/desktop/preferences.rs:710
 msgid "About"
 msgstr "À propos"
 
@@ -359,8 +359,8 @@ msgstr "Paramètres"
 msgid "Account"
 msgstr "Compte"
 
-#: src/ui/desktop/library.rs:692 src/ui/desktop/preferences.rs:687
-#: src/ui/desktop/preferences.rs:915 src/ui/desktop/preferences.rs:916
+#: src/ui/desktop/library.rs:692 src/ui/desktop/preferences.rs:711
+#: src/ui/desktop/preferences.rs:939 src/ui/desktop/preferences.rs:940
 msgid "Keyboard shortcuts"
 msgstr "Raccourcis clavier"
 
@@ -419,7 +419,8 @@ msgstr "Statistiques d’écoute"
 
 #: src/ui/desktop/library.rs:792 src/ui/desktop/library.rs:2032
 #: src/ui/desktop/library.rs:2158 src/ui/desktop/library.rs:2205
-#: src/ui/desktop/library_shelf.rs:100 src/ui/desktop/library_shelf.rs:291
+#: src/ui/desktop/preferences.rs:285 src/ui/desktop/library_shelf.rs:100
+#: src/ui/desktop/library_shelf.rs:291
 msgid "Playlists"
 msgstr "Playlists"
 
@@ -660,7 +661,7 @@ msgstr "Créer"
 msgid "Read-only"
 msgstr "Lecture seule"
 
-#: src/ui/desktop/playlists.rs:175 src/ui/desktop/preferences.rs:902
+#: src/ui/desktop/playlists.rs:175 src/ui/desktop/preferences.rs:926
 msgid "Done"
 msgstr "Terminé"
 
@@ -754,7 +755,7 @@ msgstr "Original"
 msgid "MP3 · {bitrate} kbps"
 msgstr "MP3 · {bitrate} kbps"
 
-#: src/ui/desktop/preferences.rs:167 src/ui/desktop/preferences.rs:504
+#: src/ui/desktop/preferences.rs:167 src/ui/desktop/preferences.rs:528
 msgctxt "language"
 msgid "System"
 msgstr "Système"
@@ -772,25 +773,37 @@ msgstr "Connecté en tant que {username}"
 msgid "Sync"
 msgstr "Synchronisation"
 
-#: src/ui/desktop/preferences.rs:284
+#: src/ui/desktop/preferences.rs:286
+msgid "Show only my playlists"
+msgstr "Afficher uniquement mes playlists"
+
+#: src/ui/desktop/preferences.rs:287
+msgid ""
+"Your administrator account can see every playlist on the server. Turn this "
+"off to show them all."
+msgstr ""
+"Votre compte administrateur peut voir toutes les playlists du serveur. "
+"Désactivez cette option pour toutes les afficher."
+
+#: src/ui/desktop/preferences.rs:308
 msgid "Playback"
 msgstr "Lecture"
 
-#: src/ui/desktop/preferences.rs:285
+#: src/ui/desktop/preferences.rs:309
 msgid "Streaming quality"
 msgstr "Qualité de diffusion"
 
-#: src/ui/desktop/preferences.rs:287
+#: src/ui/desktop/preferences.rs:311
 msgid "Original keeps the server file. Choose MP3 to limit the audio bitrate."
 msgstr ""
 "Original conserve le fichier du serveur. Choisissez MP3 pour limiter le "
 "débit audio."
 
-#: src/ui/desktop/preferences.rs:306
+#: src/ui/desktop/preferences.rs:330
 msgid "Checking streaming support…"
 msgstr "Vérification de la prise en charge de la diffusion…"
 
-#: src/ui/desktop/preferences.rs:323
+#: src/ui/desktop/preferences.rs:347
 msgid ""
 "Seeking is unavailable for converted audio on this server. Choose Original "
 "to seek."
@@ -798,7 +811,7 @@ msgstr ""
 "Ce serveur ne permet pas de se déplacer dans un fichier audio converti. "
 "Choisissez Original pour le faire."
 
-#: src/ui/desktop/preferences.rs:328
+#: src/ui/desktop/preferences.rs:352
 msgid ""
 "The new quality applies to the next track. The current track keeps its "
 "position and quality."
@@ -806,15 +819,15 @@ msgstr ""
 "La nouvelle qualité s’applique au titre suivant. Le titre actuel conserve sa "
 "position et sa qualité."
 
-#: src/ui/desktop/preferences.rs:332
+#: src/ui/desktop/preferences.rs:356
 msgid "Excluded from autoplay"
 msgstr "Exclus de la lecture automatique"
 
-#: src/ui/desktop/preferences.rs:337
+#: src/ui/desktop/preferences.rs:361
 msgid "Audio cache"
 msgstr "Cache audio"
 
-#: src/ui/desktop/preferences.rs:339
+#: src/ui/desktop/preferences.rs:363
 msgid ""
 "Keep recently streamed audio on this device for replay. Downloads have their "
 "own storage."
@@ -822,15 +835,15 @@ msgstr ""
 "Conservez sur cet appareil les morceaux récemment diffusés pour les "
 "réécouter. Les téléchargements ont leur propre stockage."
 
-#: src/ui/desktop/preferences.rs:346
+#: src/ui/desktop/preferences.rs:370
 msgid "Cache streamed audio"
 msgstr "Mettre le son diffusé en cache"
 
-#: src/ui/desktop/preferences.rs:356
+#: src/ui/desktop/preferences.rs:380
 msgid "Cache limit"
 msgstr "Limite du cache"
 
-#: src/ui/desktop/preferences.rs:356
+#: src/ui/desktop/preferences.rs:380
 msgid ""
 "Least recently used audio is removed first. Files in use are kept until "
 "playback releases them."
@@ -838,29 +851,29 @@ msgstr ""
 "Les morceaux utilisés le moins récemment sont supprimés en premier. Les "
 "fichiers en cours de lecture sont conservés jusqu’à leur libération."
 
-#: src/ui/desktop/preferences.rs:360
+#: src/ui/desktop/preferences.rs:384
 #, rust-format
 msgid "Cached audio: {size} MiB"
 msgstr "Audio en cache : {size} MiB"
 
-#: src/ui/desktop/preferences.rs:379
+#: src/ui/desktop/preferences.rs:403
 msgid "Files in use will be removed after playback releases them."
 msgstr ""
 "Les fichiers utilisés seront supprimés lorsque le lecteur les libérera."
 
-#: src/ui/desktop/preferences.rs:395
+#: src/ui/desktop/preferences.rs:419
 msgid "Clear audio cache"
 msgstr "Vider le cache audio"
 
-#: src/ui/desktop/preferences.rs:401
+#: src/ui/desktop/preferences.rs:425
 msgid "Listening history"
 msgstr "Historique d’écoute"
 
-#: src/ui/desktop/preferences.rs:402
+#: src/ui/desktop/preferences.rs:426
 msgid "Scrobble to Navidrome"
 msgstr "Envoyer les écoutes à Navidrome"
 
-#: src/ui/desktop/preferences.rs:403
+#: src/ui/desktop/preferences.rs:427
 msgid ""
 "Send now playing and qualifying listens to your server. Your server may "
 "forward reports to services you configured."
@@ -868,16 +881,16 @@ msgstr ""
 "Envoyez le titre en cours et les écoutes admissibles à votre serveur. Votre "
 "serveur peut les transmettre aux services que vous avez configurés."
 
-#: src/ui/desktop/preferences.rs:421 src/ui/desktop/transport.rs:460
+#: src/ui/desktop/preferences.rs:445 src/ui/desktop/transport.rs:460
 #: src/ui/desktop/lyrics.rs:21 src/ui/desktop/lyrics.rs:158
 msgid "Lyrics"
 msgstr "Paroles"
 
-#: src/ui/desktop/preferences.rs:422
+#: src/ui/desktop/preferences.rs:446
 msgid "Use LRCLIB for missing lyrics"
 msgstr "Utiliser LRCLIB pour les paroles manquantes"
 
-#: src/ui/desktop/preferences.rs:423
+#: src/ui/desktop/preferences.rs:447
 msgid ""
 "When Navidrome has no lyrics, send the song's artist, title, album and "
 "duration to lrclib.net. Off by default. You can disable this at any time."
@@ -886,122 +899,122 @@ msgstr ""
 "et la durée du morceau à lrclib.net. Désactivé par défaut. Vous pouvez "
 "désactiver cette option à tout moment."
 
-#: src/ui/desktop/preferences.rs:441
+#: src/ui/desktop/preferences.rs:465
 msgid "Appearance"
 msgstr "Apparence"
 
-#: src/ui/desktop/preferences.rs:448
+#: src/ui/desktop/preferences.rs:472
 msgid "Follow system uses your Omarchy colours."
 msgstr "Suivre le système utilise vos couleurs Omarchy."
 
-#: src/ui/desktop/preferences.rs:451
+#: src/ui/desktop/preferences.rs:475
 msgid "Follow system uses your desktop's light or dark appearance."
 msgstr ""
 "Suivre le système utilise l’apparence claire ou sombre de votre bureau."
 
-#: src/ui/desktop/preferences.rs:454 src/ui/desktop/lyrics_card.rs:339
+#: src/ui/desktop/preferences.rs:478 src/ui/desktop/lyrics_card.rs:339
 msgid "Theme"
 msgstr "Thème"
 
-#: src/ui/desktop/preferences.rs:459 src/ui/desktop/preferences.rs:482
+#: src/ui/desktop/preferences.rs:483 src/ui/desktop/preferences.rs:506
 msgid "Open themes folder"
 msgstr "Ouvrir le dossier des thèmes"
 
-#: src/ui/desktop/preferences.rs:460 src/ui/desktop/preferences.rs:488
+#: src/ui/desktop/preferences.rs:484 src/ui/desktop/preferences.rs:512
 msgid "How to make a theme"
 msgstr "Créer un thème"
 
-#: src/ui/desktop/preferences.rs:499
+#: src/ui/desktop/preferences.rs:523
 msgid "Language"
 msgstr "Langue"
 
-#: src/ui/desktop/preferences.rs:501
+#: src/ui/desktop/preferences.rs:525
 msgid ""
 "System follows your computer's language. Untranslated text stays in English."
 msgstr ""
 "Système suit la langue de votre ordinateur. Le texte non traduit reste en "
 "anglais."
 
-#: src/ui/desktop/preferences.rs:533
+#: src/ui/desktop/preferences.rs:557
 msgid "Colour from album art"
 msgstr "Couleur de la pochette"
 
-#: src/ui/desktop/preferences.rs:534
+#: src/ui/desktop/preferences.rs:558
 msgid "Use the current cover's colour on pages and the player bar."
 msgstr ""
 "Utilise la couleur de la pochette en cours sur les pages et la barre de "
 "lecture."
 
-#: src/ui/desktop/preferences.rs:538
+#: src/ui/desktop/preferences.rs:562
 msgid "Player bar visualizer"
 msgstr "Visualiseur dans la barre de lecture"
 
-#: src/ui/desktop/preferences.rs:540
+#: src/ui/desktop/preferences.rs:564
 msgid ""
 "Show the song moving behind the player bar's controls while it plays here."
 msgstr ""
 "Montre le titre en mouvement derrière les commandes de la barre de lecture "
 "pendant qu’il est lu ici."
 
-#: src/ui/desktop/preferences.rs:545
+#: src/ui/desktop/preferences.rs:569
 msgid "Off"
 msgstr "Désactivé"
 
-#: src/ui/desktop/preferences.rs:546
+#: src/ui/desktop/preferences.rs:570
 msgid "Spectrum"
 msgstr "Spectre"
 
-#: src/ui/desktop/preferences.rs:547
+#: src/ui/desktop/preferences.rs:571
 msgid "Waveform"
 msgstr "Forme d’onde"
 
-#: src/ui/desktop/preferences.rs:560
+#: src/ui/desktop/preferences.rs:584
 msgid "Compact library sidebar"
 msgstr "Barre latérale compacte"
 
-#: src/ui/desktop/preferences.rs:561
+#: src/ui/desktop/preferences.rs:585
 msgid "Show names without covers in the sidebar."
 msgstr "Affiche les noms sans pochette dans la barre latérale."
 
-#: src/ui/desktop/preferences.rs:565
+#: src/ui/desktop/preferences.rs:589
 msgid "Track list"
 msgstr "Liste des pistes"
 
-#: src/ui/desktop/preferences.rs:567
+#: src/ui/desktop/preferences.rs:591
 msgid "Choose how rows look in playlists, albums and song lists."
 msgstr ""
 "Choisissez l'apparence des lignes dans les playlists, les albums et les "
 "listes de pistes."
 
-#: src/ui/desktop/preferences.rs:574
+#: src/ui/desktop/preferences.rs:598
 msgid "Compact"
 msgstr "Compacte"
 
-#: src/ui/desktop/preferences.rs:579
+#: src/ui/desktop/preferences.rs:603
 msgid "Comfortable"
 msgstr "Confortable"
 
-#: src/ui/desktop/preferences.rs:584 src/ui/desktop/artwork.rs:68
+#: src/ui/desktop/preferences.rs:608 src/ui/desktop/artwork.rs:68
 msgid "Artwork"
 msgstr "Pochette"
 
-#: src/ui/desktop/preferences.rs:600
+#: src/ui/desktop/preferences.rs:624
 msgid "Interface zoom"
 msgstr "Zoom de l’interface"
 
-#: src/ui/desktop/preferences.rs:602
+#: src/ui/desktop/preferences.rs:626
 msgid "Ctrl+Plus and Ctrl+Minus work anywhere; Ctrl+0 resets."
 msgstr "Ctrl+Plus et Ctrl+Moins fonctionnent partout ; Ctrl+0 réinitialise."
 
-#: src/ui/desktop/preferences.rs:603
+#: src/ui/desktop/preferences.rs:627
 msgid "Cmd+Plus and Cmd+Minus work anywhere; Cmd+0 resets."
 msgstr "Cmd+Plus et Cmd+Moins fonctionnent partout ; Cmd+0 réinitialise."
 
-#: src/ui/desktop/preferences.rs:620
+#: src/ui/desktop/preferences.rs:644
 msgid "Middle-click autoscroll"
 msgstr "Défilement automatique au clic du milieu"
 
-#: src/ui/desktop/preferences.rs:620
+#: src/ui/desktop/preferences.rs:644
 msgid ""
 "Middle-click a list, then move the pointer to scroll it. Off by default, "
 "because a middle click usually pastes on Linux."
@@ -1010,11 +1023,11 @@ msgstr ""
 "pour la faire défiler. Désactivé par défaut, car le clic du milieu colle "
 "généralement sous Linux."
 
-#: src/ui/desktop/preferences.rs:625
+#: src/ui/desktop/preferences.rs:649
 msgid "Equalizer"
 msgstr "Égaliseur"
 
-#: src/ui/desktop/preferences.rs:627
+#: src/ui/desktop/preferences.rs:651
 msgid ""
 "A ten-band equalizer for playback on this computer. It does not affect other "
 "devices."
@@ -1022,33 +1035,33 @@ msgstr ""
 "Un égaliseur à dix bandes pour la lecture sur cet ordinateur. Il n’affecte "
 "pas les autres appareils."
 
-#: src/ui/desktop/preferences.rs:643
+#: src/ui/desktop/preferences.rs:667
 msgid "Presets"
 msgstr "Presets"
 
-#: src/ui/desktop/preferences.rs:644
+#: src/ui/desktop/preferences.rs:668
 msgid "Preamp"
 msgstr "Préampli"
 
-#: src/ui/desktop/preferences.rs:645
+#: src/ui/desktop/preferences.rs:669
 msgid "Bands"
 msgstr "Bandes"
 
-#: src/ui/desktop/preferences.rs:674
+#: src/ui/desktop/preferences.rs:698
 msgctxt "equalizer"
 msgid "Pre"
 msgstr "Pré"
 
-#: src/ui/desktop/preferences.rs:688
+#: src/ui/desktop/preferences.rs:712
 msgid "Source code"
 msgstr "Code source"
 
-#: src/ui/desktop/preferences.rs:723
+#: src/ui/desktop/preferences.rs:747
 #, rust-format
 msgid "No settings for “{query}”"
 msgstr "Aucun paramètre pour « {query} »"
 
-#: src/ui/desktop/preferences.rs:730
+#: src/ui/desktop/preferences.rs:754
 msgid "Try fewer words, or check the spelling."
 msgstr "Essayez avec moins de mots ou vérifiez l’orthographe."
 

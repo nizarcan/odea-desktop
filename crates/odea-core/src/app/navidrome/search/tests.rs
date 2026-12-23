@@ -102,10 +102,10 @@ fn overlapping_searches_ignore_both_old_responses_even_during_debounce() {
         let playlists = |request, name: &str| Event::Playlists {
             session,
             request,
-            result: Ok(vec![NamedItem {
+            result: Ok(vec![crate::navidrome::api::Playlist {
                 id: name.into(),
                 name: name.into(),
-                cover_art: None,
+                ..Default::default()
             }]),
         };
         app.search_event(catalogue(first, "stale"));
@@ -162,6 +162,8 @@ fn playlist_only_match_survives_catalogue_failure_and_retry_then_enter_opens_it(
                 } else {
                     r#"{"status":"ok","searchResult3":{}}"#
                 }
+            } else if request.starts_with("GET /rest/getUser.view?") {
+                r#"{"status":"ok","user":{"username":"listener","adminRole":false}}"#
             } else if request.starts_with("GET /rest/getPlaylists.view?") {
                 assert!(!request.contains("query="));
                 r#"{"status":"ok","playlists":{"playlist":[{"id":"p:/1","name":"Road Mix"},{"id":"other","name":"Ignored"}]}}"#
@@ -267,6 +269,8 @@ fn artist_hit_opens_its_albums_when_playlist_lookup_fails() {
                 r#"{"status":"ok","openSubsonicExtensions":[]}"#
             } else if request.starts_with("GET /rest/search3.view?") {
                 r#"{"status":"ok","searchResult3":{"song":[{"id":"s","title":"Dawn"}],"album":[{"id":"a","name":"Dawn"}],"artist":[{"id":"r/x","name":"Dawn"}]}}"#
+            } else if request.starts_with("GET /rest/getUser.view?") {
+                r#"{"status":"ok","user":{"username":"listener","adminRole":false}}"#
             } else if request.starts_with("GET /rest/getPlaylists.view?") {
                 r#"{"status":"failed","error":{"code":50}}"#
             } else if request.starts_with("GET /rest/getArtistInfo2.view?") {

@@ -37,6 +37,10 @@ Library reads share request slots and a navigation cancellation group. Paged que
   current query generation. Retry repeats only the failed request.
 - Opening a playlist loads its ordered songs with `getPlaylist`. The Playlists page requests the full accessible list with `getPlaylists`, independently of search;
   Refresh keeps existing rows if it fails.
+- The first playlist read of a session also calls `getUser` to read the account's `adminRole`, and waits for both answers. For administrators,
+  **Show only my playlists** filters the page, Home, the shelf, search matches and Add to playlists by `owner`. Playlists without an owner stay
+  visible. The full list stays in memory, so changing the setting needs no request. If the role read fails, all playlists are shown and the
+  next playlist read tries again.
 - Home and the visible Library shelf in Playlists or All mode share this list and its cancellation group. Navigating between consumers retains
   the request; leaving the last consumer cancels it and rejects late results. Cycling to Albums or hiding the sidebar cancels only when neither
   Home nor Playlists still needs it.
