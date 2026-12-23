@@ -67,9 +67,11 @@ pub struct State {
     overlays: HashMap<String, Option<Playlist>>,
     /// Overlays the server acknowledged. They only guard against reads that started earlier.
     confirmed: HashSet<String>,
-    /// Acknowledged edits, and how many preceded the last list request.
+    /// Acknowledged edits, and how many preceded each list request and the held list.
     edits: u64,
     asked: u64,
+    destinations_asked: u64,
+    held: u64,
     readback: Option<(Page, Instant)>,
     backoff: u32,
     creation: u64,
@@ -205,7 +207,7 @@ impl App {
                     return;
                 }
                 state.destinations_loading = self.client.is_some();
-                state.asked = state.edits;
+                state.destinations_asked = state.edits;
                 if state.destinations.get().is_none() {
                     state.destinations = Loadable::Loading;
                 }
@@ -553,9 +555,15 @@ impl App {
     }
 
     /// Every reader shares one full list, whichever of them asked for it.
-    fn received_playlists(&mut self, all: Vec<Playlist>) {
+    /// `asked` is how many acknowledged edits preceded the request. Readers can overlap, so
+    /// an answer older than the held list is dropped.
+    fn received_playlists(&mut self, all: Vec<Playlist>, asked: u64) {
         let owner = self.playlist_owner_filter();
         let state = &mut self.presentation.navidrome_playlists;
+        if asked < state.held {
+            return;
+        }
+        state.held = asked;
         state.overlays.retain(|id, p| {
             p.is_some()
                 || all.iter().any(|p| &p.id == id)
@@ -566,7 +574,7 @@ impl App {
         });
         state.list = Loadable::Loaded(owner.visible(&all));
         state.all = Some(all);
-        if state.asked == state.edits {
+        if asked == state.edits {
             state.age = super::fresh::Age::now();
             for id in state.confirmed.drain() {
                 state.overlays.remove(&id);
@@ -588,7 +596,10 @@ impl App {
                 state.refreshing = false;
                 state.error = result.as_ref().err().cloned();
                 match result {
-                    Ok(all) => self.received_playlists(all),
+                    Ok(all) => {
+                        let asked = state.asked;
+                        self.received_playlists(all, asked);
+                    }
                     Err(error) => state.list.refresh(Err(error)),
                 }
                 self.playlists_revision = self.playlists_revision.wrapping_add(1);
@@ -597,10 +608,12 @@ impl App {
                 state.destinations_loading = false;
                 match result {
                     Ok(all) => {
-                        state.destinations = Loadable::Loaded(
-                            all.iter().filter(|p| owner.shows(p)).cloned().collect(),
-                        );
-                        self.received_playlists(all);
+                        let asked = state.destinations_asked;
+                        self.received_playlists(all, asked);
+                        let state = &mut self.presentation.navidrome_playlists;
+                        let all = state.all.iter().flatten();
+                        state.destinations =
+                            Loadable::Loaded(all.filter(|p| owner.shows(p)).cloned().collect());
                         self.playlists_revision = self.playlists_revision.wrapping_add(1);
                     }
                     Err(error) => state.destinations.refresh(Err(error)),
@@ -1101,6 +1114,48 @@ mod tests {
             assert!(app.presentation.navidrome_playlists.jobs.is_empty());
             assert!(app.presentation.navidrome_playlists.overlays.is_empty());
         });
+    }
+
+    #[test]
+    fn overlapping_list_reads_cannot_undo_a_confirmed_deletion() {
+        for older_first in [true, false] {
+            with_app(|app, _| {
+                app.demo = false;
+                app.connected = true;
+                app.presentation.open(Page::Playlists);
+                let state = &mut app.presentation.navidrome_playlists;
+                state.overlays.insert("mix".into(), None);
+                state.confirmed.insert("mix".into());
+                // The destinations read started before the acknowledgement.
+                (state.edits, state.asked, state.destinations_asked) = (1, 1, 0);
+                let mix = Playlist {
+                    id: "mix".into(),
+                    name: "Mix".into(),
+                    ..Default::default()
+                };
+                let older = Event::PlaylistDestinations {
+                    session: app.session,
+                    result: Ok(vec![mix]),
+                };
+                let newer = Event::PlaylistLibrary {
+                    session: app.session,
+                    request: state.request,
+                    result: Ok(Vec::new()),
+                };
+                let events = if older_first {
+                    [older, newer]
+                } else {
+                    [newer, older]
+                };
+                for event in events {
+                    app.playlists_event(event);
+                    let state = &app.presentation.navidrome_playlists;
+                    assert!(state.list.get().unwrap().is_empty(), "{older_first}");
+                    assert!(state.destinations.get().is_none_or(Vec::is_empty));
+                }
+                assert!(app.presentation.navidrome_playlists.age.fresh());
+            });
+        }
     }
 
     #[test]
