@@ -3199,7 +3199,7 @@ dependencies = [
 
 [[package]]
 name = "odea"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3230,7 +3230,7 @@ dependencies = [
 
 [[package]]
 name = "odea-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",

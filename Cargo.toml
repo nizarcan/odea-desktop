@@ -71,7 +71,7 @@ tear-pbt = { git = "https://github.com/anomalyco/tear", rev = "0ec1fd441f5b0ab79
 [package]
 name = "odea"
 default-run = "odea"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"

@@ -4,9 +4,15 @@ Odea is a native music player for Linux, macOS and Windows that streams from you
 
 ## Install
 
-Build from source until the first Odea desktop release. Only files starting with
-`odea-v` on [GitHub Releases](https://github.com/nizarcan/odea-desktop/releases)
-install Odea. Older downloads install the previous app.
+| Platform | Install |
+| --- | --- |
+| macOS | `brew install --cask nizarcan/tap/odea`, or the DMG |
+| Windows | Installer or portable ZIP |
+| Linux | DEB, RPM, AppImage, Flatpak bundle or archive |
+
+Downloads are on [GitHub Releases](https://github.com/nizarcan/odea-desktop/releases).
+Mac builds are not notarized: see [opening the app the first time](docs/_guide/download.md#installing-the-mac-preview).
+Releases through v0.3.0 install the previous app, Navifast.
 
 Odea [installs separately](docs/_reference/renaming.md). Sign in again and download
 any music you need offline before removing the previous app.
