@@ -115,7 +115,7 @@ async fn downloads_share_one_verified_file_and_remain_playable_after_server_disa
         1,
         Action::Open {
             root: fixture.root.clone(),
-            client: client.clone(),
+            client: Box::new(client.clone()),
             proxy: ProxyConfig::Off,
             online: true,
         },
@@ -173,7 +173,7 @@ async fn downloads_share_one_verified_file_and_remain_playable_after_server_disa
         1,
         Action::Open {
             root: fixture.root.clone(),
-            client,
+            client: Box::new(client),
             proxy: ProxyConfig::Off,
             online: false,
         },
@@ -218,7 +218,7 @@ async fn server_denial_and_write_failure_retry_without_losing_completed_music() 
         1,
         Action::Open {
             root: fixture.root.clone(),
-            client: client.clone(),
+            client: Box::new(client.clone()),
             proxy: ProxyConfig::Off,
             online: true,
         },
@@ -296,7 +296,7 @@ async fn cancelled_transfer_never_publishes_and_retry_is_not_stuck_downloading()
         1,
         Action::Open {
             root: fixture.root.clone(),
-            client,
+            client: Box::new(client),
             proxy: ProxyConfig::Off,
             online: true,
         },
@@ -417,7 +417,7 @@ async fn interrupted_transfer_restarts_queued_but_explicit_song_cancel_stays_can
         1,
         Action::Open {
             root: fixture.root.clone(),
-            client: client.clone(),
+            client: Box::new(client.clone()),
             proxy: ProxyConfig::Off,
             online: true,
         },
@@ -454,7 +454,7 @@ async fn interrupted_transfer_restarts_queued_but_explicit_song_cancel_stays_can
         1,
         Action::Open {
             root: fixture.root.clone(),
-            client: client.clone(),
+            client: Box::new(client.clone()),
             proxy: ProxyConfig::Off,
             online: false,
         },

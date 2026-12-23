@@ -288,6 +288,38 @@ impl Opened {
     }
 }
 /// Returns `None` when the job was replaced while the server prepared it.
+fn plan_job(
+    job: &DecodeJob,
+    current: &AtomicU64,
+    resolver: &super::backend::StreamResolver,
+) -> Result<Option<super::quality::Plan>, String> {
+    let (id, quality, offset) = (&job.track.song.id, job.track.quality, job.track.offset);
+    if quality == Quality::Original {
+        return Ok(Some(super::quality::Plan {
+            url: job.client.stream_url(id),
+            ranged: true,
+            seekable: true,
+            decode_position: offset,
+            reused: false,
+        }));
+    }
+    let mut result = resolver.request(job.client.clone(), id.clone(), quality, offset);
+    loop {
+        if !job.valid(current) {
+            return Ok(None);
+        }
+        match result.try_recv() {
+            Ok(plan) => return plan.map(Some),
+            Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
+                return Err("Streaming preparation was interrupted. Press Play to retry.".into());
+            }
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
+                std::thread::sleep(Duration::from_millis(5))
+            }
+        }
+    }
+}
+/// Returns `None` when the job was replaced while the server prepared it.
 fn open_job(
     job: &DecodeJob,
     buffers: &Buffers,
@@ -340,31 +372,8 @@ fn open_job(
             None,
         )));
     }
-    let plan = if quality == Quality::Original {
-        super::quality::Plan {
-            url: job.client.stream_url(&song.id),
-            ranged: true,
-            seekable: true,
-            decode_position: offset,
-        }
-    } else {
-        let mut result = resolver.request(job.client.clone(), song.id.clone(), quality, offset);
-        loop {
-            if !job.valid(current) {
-                return Ok(None);
-            }
-            match result.try_recv() {
-                Ok(plan) => break plan?,
-                Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
-                    return Err(
-                        "Streaming preparation was interrupted. Press Play to retry.".into(),
-                    );
-                }
-                Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
-                    std::thread::sleep(Duration::from_millis(5))
-                }
-            }
-        }
+    let Some(plan) = plan_job(job, current, resolver)? else {
+        return Ok(None);
     };
     let key = super::cache::key(scope, song, quality, plan.ranged, offset);
     let cache = resolver.cached(key.clone(), !plan.ranged);
@@ -379,8 +388,18 @@ fn open_job(
     };
     if let Some(mut conversion) = conversion.take().filter(|_| !plan.ranged) {
         conversion.seekable = plan.seekable;
-        let source =
-            HttpSource::convert(buffers, conversion, request).map_err(|e| e.to_string())?;
+        let mut source = HttpSource::convert(buffers, conversion.clone(), request.clone());
+        if source.is_err() && job.valid(current) {
+            job.client.forget_decision(&song.id, quality);
+            if plan.reused
+                && let Some(fresh) = plan_job(job, current, resolver)?
+                && !fresh.ranged
+            {
+                let url = fresh.url;
+                source = HttpSource::convert(buffers, conversion, Request { url, ..request });
+            }
+        }
+        let source = source.map_err(|e| e.to_string())?;
         return Ok(Some(Opened::streamed(
             source,
             plan.seekable,
@@ -457,6 +476,8 @@ fn decode_job(
             if let Some((key, _)) = &opened.buffered {
                 buffers.forget(key);
             }
+            job.client
+                .forget_decision(&job.track.song.id, job.track.quality);
         }
         let message = interrupted.cloned().unwrap_or(message);
         if let Some(bitrate) = job.track.quality.kbps() {

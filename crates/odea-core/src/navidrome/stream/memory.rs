@@ -79,6 +79,7 @@ impl Ticket {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Request {
     pub url: reqwest::Url,
     pub ticket: Ticket,

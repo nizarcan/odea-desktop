@@ -1,6 +1,40 @@
 //! Explicit, decoder-validated streaming choices and server-negotiated requests.
 use super::api::Client;
 use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+const DECISION_LIFETIME: Duration = Duration::from_secs(5 * 60);
+const MAX_DECISIONS: usize = 32;
+
+/// Recent decisions by song and quality. They hold server tokens, so they live
+/// only in memory and end with the signed-in client.
+#[derive(Default)]
+pub(super) struct Decisions(Mutex<HashMap<(String, u32), (Instant, Decision)>>);
+
+impl Decisions {
+    fn get(&self, id: &str, kbps: u32) -> Option<Decision> {
+        let decisions = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let (at, decision) = decisions.get(&(id.to_owned(), kbps))?;
+        (at.elapsed() < DECISION_LIFETIME).then(|| decision.clone())
+    }
+    fn put(&self, id: &str, kbps: u32, decision: Decision) {
+        let mut decisions = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        decisions.retain(|_, (at, _)| at.elapsed() < DECISION_LIFETIME);
+        if decisions.len() >= MAX_DECISIONS
+            && let Some(oldest) = decisions
+                .iter()
+                .min_by_key(|(_, (at, _))| *at)
+                .map(|(key, _)| key.clone())
+        {
+            decisions.remove(&oldest);
+        }
+        decisions.insert((id.to_owned(), kbps), (Instant::now(), decision));
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Quality {
@@ -53,6 +87,8 @@ pub struct Plan {
     pub seekable: bool,
     /// Original files seek locally; converted streams start at a server offset.
     pub decode_position: f64,
+    /// Built from an earlier decision that the server may no longer accept.
+    pub reused: bool,
 }
 
 impl Client {
@@ -74,6 +110,7 @@ impl Client {
                 ranged: true,
                 seekable: true,
                 decode_position: position,
+                reused: false,
             });
         };
         let capabilities = self.streaming_capabilities().await?;
@@ -83,7 +120,15 @@ impl Client {
                     .into(),
             );
         }
-        let (url, ranged) = if capabilities.transcoding {
+        let mut reused = false;
+        let (url, ranged) = if let Some(decision) = capabilities
+            .transcoding
+            .then(|| self.decisions.get(id, kbps))
+            .flatten()
+        {
+            reused = true;
+            decision.url(self, id, kbps * 1000, position)?
+        } else if capabilities.transcoding {
             let bitrate = kbps * 1000;
             let profile = serde_json::json!({
                 "name": "Odea", "platform": std::env::consts::OS,
@@ -102,7 +147,9 @@ impl Client {
                 .map_err(|e| e.to_string())?;
             let decision: Decision = serde_json::from_value(body["transcodeDecision"].clone())
                 .map_err(|_| "The server returned an invalid streaming decision.".to_owned())?;
-            decision.url(self, id, bitrate, position)?
+            let url = decision.url(self, id, bitrate, position)?;
+            self.decisions.put(id, kbps, decision);
+            url
         } else {
             let mut params = vec![
                 ("id", id.into()),
@@ -119,11 +166,19 @@ impl Client {
             ranged,
             seekable: ranged || capabilities.can_seek(quality),
             decode_position: if ranged { position } else { 0.0 },
+            reused,
         })
+    }
+    /// Negotiates again for the next request, after a stream failed.
+    pub(super) fn forget_decision(&self, id: &str, quality: Quality) {
+        if let Some(kbps) = quality.kbps() {
+            let mut decisions = self.decisions.0.lock().unwrap_or_else(|p| p.into_inner());
+            decisions.remove(&(id.to_owned(), kbps));
+        }
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Decision {
     #[serde(default)]
@@ -135,7 +190,7 @@ struct Decision {
     source_stream: Stream,
     transcode_stream: Option<Stream>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stream {
     protocol: String,
@@ -252,6 +307,55 @@ mod tests {
         assert_eq!(pairs["transcodeParams"], "opaque+%/=&token");
         assert_eq!(pairs["mediaId"], "song / &");
         assert_eq!(pairs["offset"], "12.5");
+    }
+    #[tokio::test]
+    async fn recent_decisions_serve_other_offsets_until_forgotten() {
+        let decisions = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = decisions.clone();
+        let server = Server::spawn(move |request| {
+            if request.contains("/getOpenSubsonicExtensions.") {
+                return json_response(
+                    json!({"status":"ok", "openSubsonicExtensions":[{"name":"transcoding","versions":[1]}]}),
+                );
+            }
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            json_response(
+                json!({"status":"ok", "transcodeDecision":{"canTranscode":true, "transcodeParams":"opaque", "sourceStream":stream("flac", 900000), "transcodeStream":stream("mp3",128000)}}),
+            )
+        });
+        let client = client(&server);
+        let mut seen = Vec::new();
+        for (id, quality, position) in [
+            ("song", Quality::Mp3Standard, 0.0),
+            ("song", Quality::Mp3Standard, 30.0),
+            ("song", Quality::Mp3Maximum, 30.0),
+            ("other", Quality::Mp3Standard, 0.0),
+        ] {
+            let plan = client.streaming_plan(id, quality, position).await.unwrap();
+            assert!(
+                plan.url
+                    .query_pairs()
+                    .any(|(name, value)| name == "offset" && value == position.to_string())
+            );
+            seen.push((
+                plan.reused,
+                decisions.load(std::sync::atomic::Ordering::SeqCst),
+            ));
+        }
+        assert_eq!(seen, [(false, 1), (true, 1), (false, 2), (false, 3)]);
+        client.forget_decision("song", Quality::Mp3Standard);
+        let plan = client
+            .streaming_plan("song", Quality::Mp3Standard, 5.0)
+            .await
+            .unwrap();
+        assert!(!plan.reused);
+        let decision = client.decisions.get("song", 128).unwrap();
+        for index in 0..2 * MAX_DECISIONS {
+            client
+                .decisions
+                .put(&index.to_string(), 128, decision.clone());
+        }
+        assert_eq!(client.decisions.0.lock().unwrap().len(), MAX_DECISIONS);
     }
     #[tokio::test]
     async fn legacy_quality_uses_standard_parameters_and_refuses_unsupported_seek() {

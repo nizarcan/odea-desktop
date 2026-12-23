@@ -1135,10 +1135,12 @@ fn an_mp3_seek_falls_back_to_reading_when_it_cannot_be_estimated() {
 }
 
 /// Converts to silent 128 kbps MP3 from the requested offset. `held` limits how
-/// much of the first response arrives before it stalls.
+/// much of the first response arrives before it stalls. Later offsets refuse the
+/// decision token `refused`.
 fn converting_server(
     frames: usize,
     held: usize,
+    refused: &str,
 ) -> (
     crate::navidrome::test_server::Server,
     Arc<std::sync::Mutex<Vec<String>>>,
@@ -1146,6 +1148,7 @@ fn converting_server(
     use std::io::{Read, Write};
     let log = Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = log.clone();
+    let refused = refused.to_owned();
     let server = crate::navidrome::test_server::Server::streaming(move |request, socket| {
         let target = request.split_whitespace().nth(1).unwrap();
         let url = reqwest::Url::parse("http://fixture")
@@ -1162,9 +1165,14 @@ fn converting_server(
         if url.path().contains("getOpenSubsonicExtensions") {
             let _ = socket.write_all(&json(serde_json::json!({"status":"ok","openSubsonicExtensions":[{"name":"transcoding","versions":[1]}]})));
         } else if url.path().contains("getTranscodeDecision") {
-            seen.lock().unwrap().push("decision".into());
+            let token = {
+                let mut log = seen.lock().unwrap();
+                log.push("decision".to_owned());
+                let decisions = log.iter().filter(|entry| *entry == "decision").count();
+                format!("token {decisions}")
+            };
             let stream = |codec: &str, bitrate: u32| serde_json::json!({"protocol":"http","container":codec,"codec":codec,"audioChannels":2,"audioBitrate":bitrate});
-            let _ = socket.write_all(&json(serde_json::json!({"status":"ok","transcodeDecision":{"canTranscode":true,"transcodeParams":"token","sourceStream":stream("flac",900_000),"transcodeStream":stream("mp3",128_000)}})));
+            let _ = socket.write_all(&json(serde_json::json!({"status":"ok","transcodeDecision":{"canTranscode":true,"transcodeParams":token,"sourceStream":stream("flac",900_000),"transcodeStream":stream("mp3",128_000)}})));
         } else {
             let offset: f64 = url
                 .query_pairs()
@@ -1173,6 +1181,17 @@ fn converting_server(
                 .1
                 .parse()
                 .unwrap();
+            if offset > 0.0
+                && url
+                    .query_pairs()
+                    .any(|(_, value)| value == refused.as_str())
+            {
+                seen.lock().unwrap().push(format!("refused {offset}"));
+                let _ = socket.write_all(&crate::navidrome::test_server::response(
+                    "410 Gone", "", b"",
+                ));
+                return;
+            }
             seen.lock().unwrap().push(format!("stream {offset}"));
             let skipped = (offset * f64::from(RATE) / 1152.0) as usize;
             let body = mp3_frames(128, frames - skipped);
@@ -1194,7 +1213,7 @@ fn converting_server(
 #[test]
 fn seeking_inside_converted_audio_decodes_buffered_bytes_without_a_request() {
     let frames = 4000;
-    let (server, requests) = converting_server(frames, usize::MAX);
+    let (server, requests) = converting_server(frames, usize::MAX, "");
     let mut decoding = Decoding::new(&server.url, mp3_song(&[], frames));
     decoding.quality = Quality::Mp3Standard;
     decoding.play(0.0, true, 5).unwrap();
@@ -1212,7 +1231,7 @@ fn seeking_inside_converted_audio_decodes_buffered_bytes_without_a_request() {
 fn seeking_past_converted_audio_asks_the_server_for_a_new_offset() {
     let frames = 4000;
     // The first conversion stalls after about 40 seconds.
-    let (server, requests) = converting_server(frames, 640_000);
+    let (server, requests) = converting_server(frames, 640_000, "");
     let mut decoding = Decoding::new(&server.url, mp3_song(&[], frames));
     decoding.quality = Quality::Mp3Standard;
     decoding.play(0.0, false, 1500).unwrap();
@@ -1222,7 +1241,29 @@ fn seeking_past_converted_audio_asks_the_server_for_a_new_offset() {
     let left = decoding.song.duration - 80.0;
     assert!((pcm_seconds(pcm.len()) - left).abs() < 0.05);
     decoding.play(90.0, false, 5).unwrap();
-    let log = requests.lock().unwrap();
-    assert_eq!(log.iter().filter(|r| r.starts_with("stream")).count(), 2);
-    assert_eq!(log.last().unwrap(), "stream 80");
+    assert_eq!(
+        *requests.lock().unwrap(),
+        ["decision", "stream 0", "stream 80"],
+        "one decision serves every offset"
+    );
+}
+
+#[test]
+fn a_reused_decision_the_server_refuses_is_negotiated_again_once() {
+    let frames = 4000;
+    let (server, requests) = converting_server(frames, 640_000, "token 1");
+    let mut decoding = Decoding::new(&server.url, mp3_song(&[], frames));
+    decoding.quality = Quality::Mp3Standard;
+    decoding.play(0.0, false, 5).unwrap();
+    decoding.play(80.0, false, 5).unwrap();
+    assert_eq!(
+        *requests.lock().unwrap(),
+        [
+            "decision",
+            "stream 0",
+            "refused 80",
+            "decision",
+            "stream 80"
+        ]
+    );
 }

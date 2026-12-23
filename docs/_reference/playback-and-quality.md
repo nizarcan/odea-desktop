@@ -47,6 +47,8 @@ nav_order: 25
 - Converted bytes stay in the shared buffers with their source offset, up to 20 MiB ahead of the playing song. Seeking to audio that a
   stream of the same song and quality already holds decodes those bytes without a decision or a new stream.
 - That needs a complete body or a response that is still open. An abandoned partial body is discarded within two seconds and never reused.
+- A transcoding decision serves every offset of the same song and quality for five minutes, in memory only. A refused one is negotiated
+  again once, and audio that cannot be decoded discards it.
 - Any other seek opens a converted stream with a fresh server offset. Seeking a converted stream requires server `transcoding` or `transcodeOffset`
   support; legacy `timeOffset` is sent only when advertised. Without server seek support, seek and lyric-seek actions are disabled and a
   mid-song quality change is saved for the next song while the current stream stays playable.

@@ -443,6 +443,7 @@ pub struct Client {
     pub scope: String,
     extensions: Arc<tokio::sync::OnceCell<Vec<Extension>>>,
     admin: Arc<tokio::sync::OnceCell<bool>>,
+    pub(super) decisions: Arc<super::quality::Decisions>,
 }
 
 #[derive(Deserialize)]
@@ -522,6 +523,7 @@ impl Client {
             scope,
             extensions: Arc::new(tokio::sync::OnceCell::new()),
             admin: Arc::new(tokio::sync::OnceCell::new()),
+            decisions: Arc::default(),
         })
     }
 

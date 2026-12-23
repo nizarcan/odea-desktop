@@ -10,7 +10,7 @@ use tokio::sync::{mpsc, watch};
 pub enum Action {
     Open {
         root: PathBuf,
-        client: Client,
+        client: Box<Client>,
         proxy: ProxyConfig,
         online: bool,
     },
@@ -181,7 +181,7 @@ impl Worker {
             session: command.session,
             revision: command.revision,
             root,
-            client,
+            client: *client,
             http,
             library,
             online,

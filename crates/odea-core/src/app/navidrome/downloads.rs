@@ -71,7 +71,7 @@ impl App {
         self.download_command(Action::Open {
             root: self.dirs.state.join("downloads"),
             online: !client.is_offline(),
-            client,
+            client: Box::new(client),
             proxy: self.proxy.clone(),
         });
     }
