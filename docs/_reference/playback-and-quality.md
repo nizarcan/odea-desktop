@@ -67,8 +67,8 @@ nav_order: 25
 
 ## Autoplay requests
 
-- Optional Autoplay uses `getRandomSongs` with `size=20`, at most one refill per final occurrence, under the shared four-request limit in its own cancellation
-  group. No external catalogue is contacted; empty, invalid or failed samples are not retried.
+- Optional Autoplay uses `getRandomSongs` with `size=20`, one refill when the final occurrence starts, under the shared four-request limit in its own cancellation
+  group. No external catalogue is contacted; a failed read is retried once in the song's last 15 seconds; empty samples are not retried.
 - Navigation keeps the request; Clear, disabling Autoplay, replacing playback or changing accounts cancels it, and session/request
   generations reject late results. Samples are filtered against local song, album and artist exclusions before selection.
 - Modern `artists` and `albumArtists` IDs are checked without extra lookups; legacy `artistId` applies only when modern track IDs are absent. Missing IDs never

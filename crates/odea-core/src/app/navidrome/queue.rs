@@ -166,9 +166,11 @@ impl App {
 
     fn resume_queue_wait(&mut self) {
         if self.transport.waiting_for_queue
-            || self.autoplay.waiting && !self.transport.queue.upcoming().is_empty()
+            || (self.autoplay.waiting || self.autoplay.skip)
+                && !self.transport.queue.upcoming().is_empty()
         {
             self.autoplay.waiting = false;
+            self.autoplay.skip = false;
             let advance = self.transport.queue.advance();
             if advance == Advance::Empty && self.wait_for_autoplay(self.transport.paused) {
                 self.transport.waiting_for_queue = false;

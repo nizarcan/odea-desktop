@@ -5,11 +5,13 @@ description: How the queue picks a suggestion after the collection ends and how 
 nav_order: 37
 ---
 
-Autoplay appends one suggestion when the queue ends. It is off by default, saved in preferences and requires a server connection.
+Autoplay keeps one suggestion ready after the last queued song. It is off by default, saved in preferences and requires a server connection.
 
 ## Refill behavior
 
-- With Autoplay enabled and Repeat Off, the final occurrence requests one random library song within its last 15 seconds.
+- With Autoplay enabled and Repeat Off, the final occurrence requests one random library song as soon as it becomes current, playing or paused. **Next** can then play it at any time.
+- Each suggestion that starts playing requests the following one.
+- **Next** while the request is pending keeps the current song playing with a loading indicator, then skips when the suggestion arrives. Seek, Previous or Clear cancels that skip; a failed or empty read leaves the current song playing.
 - A separate **Autoplay** section shows the suggestion after manual additions and the collection remainder. Shuffle never changes that section.
 - Manual additions always come first, including an album still loading.
 - When playback has reached the end and a refill is pending, adding a song starts that manual occurrence immediately, preserving the pause intention.
@@ -19,7 +21,7 @@ Autoplay appends one suggestion when the queue ends. It is off by default, saved
 - Removing a suggestion also suppresses another refill for that occurrence; no late response can restore it.
 - A seek while waiting resumes the selected position; the suggestion stays upcoming instead of skipping the resumed song.
 - A waiting read can be cleared beside its loading label.
-- Empty or failed reads end playback normally and show an inline explanation, with no automatic retry loop. Toggle Autoplay to retry.
+- Empty or failed reads end playback normally and show an inline explanation. A read that failed earlier is tried once more in the song's last 15 seconds; there is no retry loop. Toggle Autoplay to retry sooner.
 
 ## Sampling
 

@@ -104,6 +104,7 @@ impl App {
         self.transport.position_at = (!self.transport.paused).then(std::time::Instant::now);
         self.transport.error = None;
         self.autoplay.waiting = false;
+        self.autoplay.skip = false;
         self.remember_home_artists();
         self.sync_lyrics();
         self.dirty_session();

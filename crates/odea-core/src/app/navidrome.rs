@@ -323,7 +323,7 @@ impl App {
     }
 
     pub fn playback_loading(&self) -> bool {
-        self.transport.loading || self.pending_play.is_some()
+        self.transport.loading || self.pending_play.is_some() || self.autoplay.skip
     }
 
     /// The playing album supplies its sleeve even when a song omits its own art.
@@ -693,7 +693,11 @@ impl App {
             }
             Action::Next => {
                 let advance = self.transport.queue.advance();
-                self.advance_queue(advance, self.transport.paused);
+                if advance == crate::navidrome::queue::Advance::Empty {
+                    self.skip_to_autoplay();
+                } else {
+                    self.advance_queue(advance, self.transport.paused);
+                }
             }
             Action::Previous => {
                 if self.transport.position <= 3.0 {
@@ -911,6 +915,7 @@ impl App {
             .unwrap_or_default()
             .can_seek(self.quality.active);
         self.autoplay.waiting = false;
+        self.autoplay.skip = false;
         if !paused {
             self.remember_home_artists();
         }

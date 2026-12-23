@@ -25,7 +25,8 @@ Start a song from an album, playlist or search result, then use the player bar o
   Selected rows keep their displayed order. **Queue** lets you move, play or remove individual entries.
 - **Shuffle** reorders remaining collection tracks. Manual additions stay first.
   **Repeat** cycles through Off, All and One.
-- Turn on **Autoplay** in Queue for a suggestion from your library when the queue runs out.
+- Turn on **Autoplay** in Queue to keep a suggestion from your library ready after the last song.
+  It appears in Queue when that song starts, so **Next** can play it right away.
   Right-click a song, album or artist to **Exclude from autoplay**. Review exclusions
   in Settings. You can still play and queue excluded music yourself.
 - **Clear** removes additions and suggestions while keeping the current song and collection.

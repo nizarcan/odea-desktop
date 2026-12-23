@@ -411,7 +411,7 @@ pub(super) fn player(v: &Paint<'_>) -> El {
                 s.app.apply(Service::Next)
             })
             .size(30., 36.)
-            .disabled(a.transport.queue.upcoming().is_empty()),
+            .disabled(!a.can_skip()),
         )
         .child(repeat(v));
     let duration = song.map_or(0., |s| s.duration);

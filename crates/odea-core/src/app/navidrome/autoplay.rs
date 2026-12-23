@@ -1,12 +1,18 @@
 use super::{App, Request};
 use crate::navidrome::{api::Song, queue::Id};
 
+const RETRY_WINDOW: f64 = 15.;
+
 #[derive(Default)]
 pub struct State {
     serial: u64,
     request: Option<u64>,
     attempted: Option<Id>,
+    /// An early read failed; the occurrence may ask once more near its end.
+    retry: bool,
     pub waiting: bool,
+    /// Next was used before the suggestion arrived. The current song keeps playing.
+    pub(super) skip: bool,
     pub error: Option<String>,
 }
 
@@ -98,12 +104,14 @@ impl App {
         self.mark_dirty();
         // Invalidate reads made with old rules without touching explicit playback.
         let waiting = self.autoplay.waiting;
+        let skip = self.autoplay.skip;
         let paused = self.transport.paused;
         self.cancel_autoplay(false);
         self.transport.paused = paused;
         self.prune_autoplay_exclusions();
         self.autoplay.attempted = None;
         self.poll_autoplay();
+        self.autoplay.skip = skip && self.autoplay.loading();
         if waiting && !self.wait_for_autoplay(paused) {
             self.transport.loading = false;
             self.transport.paused = true;
@@ -146,6 +154,8 @@ impl App {
         self.autoplay.request = None;
         self.autoplay.attempted = self.transport.queue.current().map(|entry| entry.id);
         self.autoplay.error = None;
+        self.autoplay.retry = false;
+        self.autoplay.skip = false;
         self.backend.send(Request::CancelAutoplay);
         if discard && self.transport.queue.clear_automatic() {
             self.dirty_session();
@@ -168,7 +178,8 @@ impl App {
             || self.transport.repeat != crate::player::RepeatMode::Off
     }
 
-    /// Refill only the final occurrence, at most once per occurrence, within 15s.
+    /// Refill as soon as the final occurrence is current, so Next has a song.
+    /// Each occurrence asks once, plus one retry in its last 15s after a failed read.
     pub(super) fn poll_autoplay(&mut self) -> bool {
         if self.autoplay_blocked() {
             if self.autoplay.loading() || self.transport.queue.automatic_len() > 0 {
@@ -177,10 +188,7 @@ impl App {
             }
             return false;
         }
-        if self.autoplay.loading()
-            || self.transport.paused
-            || !self.transport.queue.upcoming().is_empty()
-        {
+        if self.autoplay.loading() || !self.transport.queue.upcoming().is_empty() {
             return false;
         }
         let Some(entry) = self.transport.queue.current() else {
@@ -190,11 +198,12 @@ impl App {
             return false;
         };
         if self.autoplay.attempted == Some(entry.id)
-            || song.duration - self.transport.position > 15.
+            && !(self.autoplay.retry && song.duration - self.transport.position <= RETRY_WINDOW)
         {
             return false;
         }
         self.autoplay.attempted = Some(entry.id);
+        self.autoplay.retry = false;
         self.autoplay.serial = self.autoplay.serial.wrapping_add(1);
         self.autoplay.request = Some(self.autoplay.serial);
         self.autoplay.error = None;
@@ -208,6 +217,16 @@ impl App {
             });
         }
         true
+    }
+
+    pub fn can_skip(&self) -> bool {
+        !self.transport.queue.upcoming().is_empty()
+            || self.autoplay.loading() && !self.autoplay_blocked()
+    }
+
+    pub(super) fn skip_to_autoplay(&mut self) {
+        self.poll_autoplay();
+        self.autoplay.skip = self.autoplay.loading();
     }
 
     pub(super) fn wait_for_autoplay(&mut self, paused: bool) -> bool {
@@ -235,6 +254,7 @@ impl App {
             self.cancel_autoplay(true);
             return;
         }
+        let skip = std::mem::take(&mut self.autoplay.skip);
         let added = match result {
             Ok(Some(song))
                 if !self
@@ -249,6 +269,10 @@ impl App {
             }
             Err(error) => {
                 self.autoplay.error = Some(error);
+                self.autoplay.retry = self
+                    .transport
+                    .song()
+                    .is_some_and(|song| song.duration - self.transport.position > RETRY_WINDOW);
                 false
             }
         };
@@ -264,6 +288,9 @@ impl App {
             } else {
                 self.transport.paused = true;
             }
+        } else if skip && added {
+            let advance = self.transport.queue.advance();
+            self.advance_queue(advance, self.transport.paused);
         }
     }
 
@@ -352,9 +379,8 @@ mod tests {
 
     fn start(app: &mut App) -> u64 {
         app.play_search_songs(vec![song("chosen")], 0);
-        app.set_autoplay(true);
         app.transport.position = 50.;
-        assert!(app.poll_autoplay());
+        app.set_autoplay(true);
         app.autoplay.request.unwrap()
     }
 
@@ -376,7 +402,7 @@ mod tests {
     }
 
     #[test]
-    fn autoplay_defaults_off_and_requests_only_once_near_the_final_occurrence() {
+    fn autoplay_defaults_off_and_requests_once_when_the_final_occurrence_starts() {
         assert!(!serde_json::from_str::<Preferences>("{}").unwrap().autoplay);
         with_app(|app, _| {
             app.play_search_songs(vec![song("first"), song("last")], 0);
@@ -385,8 +411,7 @@ mod tests {
             app.set_autoplay(true);
             assert!(!app.poll_autoplay());
             app.apply(Action::Next);
-            assert!(!app.poll_autoplay());
-            app.transport.position = 50.;
+            assert_eq!(app.transport.position, 0.);
             assert!(app.poll_autoplay());
             let request = app.autoplay.request.unwrap();
             for _ in 0..10 {
@@ -529,9 +554,9 @@ mod tests {
             });
         }
         with_app(|app, _| {
-            app.play_search_songs(vec![song("short")], 0);
             app.set_autoplay(true);
-            // A finished event can arrive before a near-end position update.
+            app.play_search_songs(vec![song("short")], 0);
+            // A finished event can arrive before the first poll.
             finish(app);
             assert!(app.autoplay.waiting);
             let request = app.autoplay.request.unwrap();
@@ -542,6 +567,87 @@ mod tests {
             assert!(ids(app).is_empty());
         });
     }
+
+    #[test]
+    fn autoplay_next_plays_the_prepared_suggestion_and_refills_even_while_paused() {
+        with_app(|app, _| {
+            app.play_search_songs(vec![song("chosen")], 0);
+            app.apply(Action::Pause(true));
+            assert!(!app.can_skip());
+            app.set_autoplay(true);
+            for id in ["one", "two"] {
+                let request = app.autoplay.request.unwrap();
+                app.autoplay_result(app.session, request, Ok(Some(song(id))));
+                assert_eq!(ids(app), [id]);
+                app.apply(Action::Next);
+                assert_eq!(app.transport.song().unwrap().id, id);
+                assert!(app.transport.paused);
+                assert!(app.poll_autoplay());
+            }
+        });
+    }
+
+    #[test]
+    fn autoplay_next_before_the_suggestion_arrives_skips_once_it_does() {
+        with_app(|app, _| {
+            app.set_autoplay(true);
+            app.play_search_songs(vec![song("chosen")], 0);
+            app.apply(Action::Next);
+            assert!(app.can_skip());
+            assert!(app.playback_loading());
+            assert_eq!(app.transport.song().unwrap().id, "chosen");
+            assert!(!app.transport.paused);
+            let request = app.autoplay.request.unwrap();
+            app.autoplay_result(app.session, request, Ok(Some(song("random"))));
+            assert_eq!(app.transport.song().unwrap().id, "random");
+            assert!(!app.transport.paused);
+            assert!(!app.playback_loading());
+        });
+        with_app(|app, _| {
+            start(app);
+            app.apply(Action::Next);
+            app.queue_action(queue::Action::Songs {
+                songs: vec![song("manual")],
+                next: false,
+            });
+            assert_eq!(app.transport.song().unwrap().id, "manual");
+            assert!(!app.autoplay.skip);
+        });
+        for cancel in [Some(Action::Seek(10.)), Some(Action::Previous), None] {
+            with_app(|app, _| {
+                let request = start(app);
+                app.apply(Action::Next);
+                match cancel {
+                    Some(action) => app.apply(action),
+                    None => app.queue_action(queue::Action::Clear),
+                }
+                app.autoplay_result(app.session, request, Ok(Some(song("random"))));
+                assert_eq!(app.transport.song().unwrap().id, "chosen");
+                assert!(!app.transport.paused);
+            });
+        }
+    }
+
+    #[test]
+    fn autoplay_failed_early_read_keeps_playing_and_retries_once_near_the_end() {
+        with_app(|app, _| {
+            app.set_autoplay(true);
+            app.play_search_songs(vec![song("chosen")], 0);
+            app.apply(Action::Next);
+            let request = app.autoplay.request.unwrap();
+            app.autoplay_result(app.session, request, Err("Unavailable".into()));
+            assert_eq!(app.transport.song().unwrap().id, "chosen");
+            assert!(!app.transport.paused);
+            assert!(!app.can_skip());
+            assert!(!app.poll_autoplay());
+            app.transport.position = 50.;
+            assert!(app.poll_autoplay());
+            let request = app.autoplay.request.unwrap();
+            app.autoplay_result(app.session, request, Err("Unavailable".into()));
+            assert!(!app.poll_autoplay());
+        });
+    }
+
     #[test]
     fn exclusions_remove_only_automatic_suggestions_and_reject_old_reads() {
         use crate::navidrome::api::FavoriteKind;
