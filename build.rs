@@ -15,10 +15,7 @@ fn main() {
     .expect("translation regression fixture");
     std::fs::write(
         output.join("test_catalog.rs"),
-        format!(
-            "#[path = {:?}]\nmod fixture;\n",
-            output.join("test_translation.rs")
-        ),
+        "#[path = \"test_translation.rs\"]\nmod fixture;\n",
     )
     .expect("test catalog module index");
     #[cfg(windows)]

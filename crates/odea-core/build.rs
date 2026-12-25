@@ -36,7 +36,10 @@ fn main() {
             let generated = output.join(filename).with_extension("rs");
             catalogs::compile(&path, &generated)
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            modules.push(format!("#[path = {generated:?}]\nmod {module};\n"));
+            // Relative to this index: an absolute path would tie the compiled
+            // crate to one checkout and stop worktrees sharing it.
+            let file = generated.file_name().expect("catalog filename");
+            modules.push(format!("#[path = {file:?}]\nmod {module};\n"));
         }
     }
     // Generated files are modules so they retain their own module attributes.

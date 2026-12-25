@@ -315,6 +315,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn catalog_index_names_no_checkout_path() {
+        let index = include_str!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
+        let paths: Vec<_> = index
+            .lines()
+            .filter(|line| line.starts_with("#[path"))
+            .collect();
+        assert!(!paths.is_empty());
+        for path in paths {
+            assert!(!path.contains(['/', '\\']), "{path}");
+        }
+    }
+
+    #[test]
     fn missing_messages_use_the_english_source() {
         assert_eq!(gettext(Locale::German, "Home"), "Start");
         let missing = "Not translated yet";
