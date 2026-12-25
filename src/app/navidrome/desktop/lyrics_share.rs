@@ -517,14 +517,14 @@ mod tests {
     #[test]
     fn native_selection_keeps_its_song_and_canceled_save_keeps_its_lines() {
         let mut rt = super::super::tests::runtime("album:alb0", "lyrics");
-        assert!(rt.accessibility_action("lyrics-image", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("lyrics-image", rune::a11y::Action::Click, None));
         rt.frame(0.);
         rt.settle_all();
         let position = rt.state.app.transport.position;
         for index in [10, 8, 9] {
             assert!(rt.accessibility_action(
                 &format!("share-line-{index}"),
-                rune::accesskit::Action::Click,
+                rune::a11y::Action::Click,
                 None
             ));
             rt.frame(0.);

@@ -33,10 +33,9 @@ These instructions add implementation constraints for coding agents.
 - For dependency fixes, use a maintainer-owned fork pinned to a commit and
   contribute the fix upstream. Use the fork until a release includes the fix;
   do not copy dependency source into this repository.
-- Odea patches winit and Rune's other vendored crates (wgpu-hal, naga,
-  sctk-adwaita and parley_engine) from the same pinned Rune revision. Rune
-  depends on its patched AccessKit adapters by path, so they need no patch here.
-  Keep platform behavior intact when updating them, and do not add a competing
+- Rune needs no `[patch]` entries. Odea turns off its default features, and a
+  missing one compiles as a stub that does nothing, so compare Odea's feature
+  list with Rune's defaults on every update. Do not add a competing
   frame-pacing policy.
 - Pass logical text to Rune; never reorder strings before text layout.
 

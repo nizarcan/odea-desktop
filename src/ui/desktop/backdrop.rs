@@ -2,7 +2,7 @@
 //! pixel keeps the long, shallow gradient from breaking into visible bands.
 use super::State;
 use rune::compose::{DeviceKey, Frame};
-use wgpu::util::DeviceExt;
+use rune::wgpu;
 
 pub(super) const MARK: u32 = 2;
 
@@ -16,14 +16,39 @@ pub(super) struct Backdrop {
 
 impl Backdrop {
     fn new(f: &Frame<'_, State>) -> Self {
+        wgpu::register_wgsl_compiler();
         let shader = f
             .device
             .create_shader_module(wgpu::include_wgsl!("backdrop.wgsl"));
+        // Rune's Metal backend does not infer a layout from the shader. Without
+        // this one the colors never reach it and nothing draws.
+        let group_layout = f
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("Backdrop"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
+        let layout = f
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("Backdrop"),
+                bind_group_layouts: &[Some(&group_layout)],
+                immediate_size: 0,
+            });
         let pipeline = f
             .device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Navidrome backdrop"),
-                layout: None,
+                layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("vertex"),
@@ -46,16 +71,15 @@ impl Backdrop {
                 multiview_mask: None,
                 cache: None,
             });
-        let colors = f
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("Backdrop colors and size"),
-                contents: &[0; 48],
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            });
+        let colors = f.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Backdrop colors and size"),
+            size: 48,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let bindings = f.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Backdrop"),
-            layout: &pipeline.get_bind_group_layout(0),
+            layout: &group_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: colors.as_entire_binding(),
@@ -113,14 +137,10 @@ impl Backdrop {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn sign_in_backdrop_validates_without_a_graphics_device() {
-        use wgpu::naga::{
-            front::wgsl,
-            valid::{Capabilities, ValidationFlags, Validator},
-        };
-        let shader = wgsl::parse_str(include_str!("backdrop.wgsl")).unwrap();
-        Validator::new(ValidationFlags::all(), Capabilities::empty())
-            .validate(&shader)
-            .unwrap();
+    fn sign_in_backdrop_translates_for_every_platform() {
+        let source = include_str!("backdrop.wgsl");
+        rune_wgsl::compile_to_msl(source, &Default::default()).unwrap();
+        rune_wgsl::compile_to_hlsl(source, &Default::default()).unwrap();
+        rune_wgsl::compile_to_spv(source, &Default::default()).unwrap();
     }
 }

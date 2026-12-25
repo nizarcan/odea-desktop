@@ -1396,7 +1396,7 @@ mod tests {
             rt.set_viewport((width, 800.), 2.);
             rt.frame(0.);
             rt.settle_all();
-            assert!(rt.accessibility_action("stats-0-trk1", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("stats-0-trk1", rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert_eq!(
                 rt.state.app.presentation.page(),
@@ -1586,7 +1586,7 @@ mod tests {
     #[test]
     fn recent_search_reopens_and_can_be_removed_independently() {
         let mut rt = runtime("search", "recent");
-        let click = rune::accesskit::Action::Click;
+        let click = rune::a11y::Action::Click;
         assert!(rt.accessibility_action("recent-query-Bonobo", click, None));
         rt.frame(0.);
         assert_eq!(rt.state.query.text, "Bonobo");
@@ -1651,7 +1651,7 @@ mod tests {
         });
         rt.frame(0.);
         let key = format!("number-{}", rt.state.table.key(1));
-        assert!(rt.accessibility_action(&key, rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action(&key, rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.app.transport.queue.context_index(), Some(1));
         assert!(rt.state.app.playing_playlist.is_some());
@@ -1670,19 +1670,15 @@ mod tests {
         let target = rt.state.table.key(2).to_owned();
         assert!(rt.accessibility_action(
             &format!("number-{target}"),
-            rune::accesskit::Action::Click,
+            rune::a11y::Action::Click,
             None
         ));
         rt.frame(0.);
         assert_eq!(rt.state.app.transport.queue.context_index(), Some(2));
         let key = rt.state.table.key(1).to_owned();
-        assert!(rt.accessibility_action(
-            &format!("more-{key}"),
-            rune::accesskit::Action::Click,
-            None
-        ));
+        assert!(rt.accessibility_action(&format!("more-{key}"), rune::a11y::Action::Click, None));
         rt.frame(0.);
-        assert!(rt.accessibility_action("play-menu-row", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("play-menu-row", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.app.transport.queue.context_index(), Some(1));
         assert!(rt.state.favorite_menu.is_none());
@@ -1744,7 +1740,7 @@ mod tests {
     fn playing_art_expands_into_the_sidebar_and_collapses_again() {
         let mut rt = runtime("albums", "");
         for (key, expanded) in [("expand-art", true), ("collapse-art", false)] {
-            assert!(rt.accessibility_action(key, rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action(key, rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert_eq!(rt.state.app.presentation.settings.art_expanded, expanded);
             assert_eq!(rt.state.app.presentation.page(), &Page::Albums);
@@ -1818,13 +1814,13 @@ mod tests {
         });
         rt.frame(0.);
         let key = rt.state.table.key(2).to_owned();
-        assert!(rt.accessibility_action("sort-Index", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("sort-Index", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.table.cursor, Some(0));
         assert_eq!(rt.state.table.key(0), key);
         rt.update(|s, _| s.app.transport.paused = true);
         rt.frame(0.);
-        assert!(rt.accessibility_action("album-play", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("album-play", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.playing_row(), Some(key.clone()));
         rt.update(|s, _| s.app.apply(super::super::Action::Next));
@@ -1832,7 +1828,7 @@ mod tests {
             rt.state.playing_row().as_deref(),
             Some(rt.state.table.key(1))
         );
-        assert!(rt.accessibility_action("sort-Index", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("sort-Index", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(rt.state.collection_sort().is_none());
         assert_eq!(rt.state.table.cursor, Some(2));
@@ -1842,7 +1838,7 @@ mod tests {
             ("sort-Title", None),
             ("sort-Duration", Some(true)),
         ] {
-            assert!(rt.accessibility_action(key, rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action(key, rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert_eq!(rt.state.collection_sort().map(|s| s.ascending), ascending);
         }
@@ -1897,7 +1893,7 @@ mod tests {
     #[test]
     fn account_menu_receives_clicks_over_the_album_grid() {
         let mut rt = runtime("albums", "");
-        assert!(rt.accessibility_action("account", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("account", rune::a11y::Action::Click, None));
         rt.frame(0.);
         rt.settle_all();
         // Let the menu's entrance fade land, as real time would before a user clicks it.
@@ -1926,7 +1922,7 @@ mod tests {
         let tree = rt.accessibility_json().to_string();
         assert!(tree.contains("Pre"));
         assert!(!tree.contains("Open themes folder"));
-        assert!(rt.accessibility_action("eq-1", rune::accesskit::Action::Increment, None));
+        assert!(rt.accessibility_action("eq-1", rune::a11y::Action::Increment, None));
         rt.frame(0.);
         assert_eq!(rt.state.app.presentation.settings.eq_bands_db[0], 0.1);
         assert_eq!(rt.state.app.eq.lock().unwrap().bands_db[0], 0.1);
@@ -1936,7 +1932,7 @@ mod tests {
     fn transport_accessibility_press_toggles_real_controller_state() {
         let mut rt = runtime("album:alb0", "");
         let previous = rt.state.app.transport.paused;
-        assert!(rt.accessibility_action("toggle", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("toggle", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_ne!(rt.state.app.transport.paused, previous);
     }
@@ -1945,7 +1941,10 @@ mod tests {
     fn login_exposes_a_named_password_field_and_connect_action() {
         let rt = runtime("albums", "signed-out");
         let tree = rt.accessibility_json();
-        fn named<'a>(tree: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
+        fn named<'a>(
+            tree: &'a rune::rune_json::Value,
+            name: &str,
+        ) -> Option<&'a rune::rune_json::Value> {
             if tree["name"] == name {
                 return Some(tree);
             }

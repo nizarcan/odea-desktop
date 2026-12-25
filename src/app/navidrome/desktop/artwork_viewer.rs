@@ -285,7 +285,7 @@ mod tests {
                     let generation = rt.state.app.transport.generation;
                     assert!(rt.accessibility_action(
                         "collection-art",
-                        rune::accesskit::Action::Click,
+                        rune::a11y::Action::Click,
                         None
                     ));
                     rt.frame(0.);

@@ -73,7 +73,7 @@ name = "odea"
 default-run = "odea"
 version = "0.4.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.99"
 license = "MIT"
 description = "A native Navidrome client"
 repository = "https://github.com/nizarcan/odea-desktop"
@@ -92,12 +92,37 @@ test = false
 [dependencies]
 odea-core = { path = "crates/odea-core" }
 # Native window, renderer and accessible controls for the Navidrome presentation.
-# Rune's native file chooser provides local PNG export on all three platforms.
-# `x11` and `wayland-csd-frame` keep the X11 backend and the titleless Adwaita
-# frame on Wayland, which Rune built unconditionally before they were features.
-rune = { git = "https://github.com/anomalyco/rune", rev = "d3613d4cc166ba6753a76b26169d6ca7b0d1ceda", default-features = false, features = ["accessibility", "metal-backend", "dbus", "svg", "native-file-dialog", "x11", "wayland-csd-frame"] }
-# Use Rune's existing GPU device for the dithered native backdrop.
-wgpu = { version = "~30.0.1", default-features = false, features = ["wgsl"] }
+# Rune's defaults add media playback, bundled fonts, dictionaries and further image
+# codecs that Odea does not use. A missing feature still compiles, as a stub that does
+# nothing, so compare this list with Rune's defaults on every update.
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
+    # Windows and platform integration.
+    "accessibility",
+    "dbus",
+    "macos-standard-menus",
+    "native-file-dialog",
+    "x11",
+    # Controls.
+    "spellcheck",
+    "text-edit",
+    "text-selection",
+    "virtual-list",
+    # Text and icons. The app icon is a PNG.
+    "aat",
+    "autohint",
+    "png",
+    "svg",
+    "tt-hinting",
+    # Rendering. `cpu-boot` is the software fallback, and the WGSL compilers
+    # build the sign-in backdrop shader.
+    "cpu-boot",
+    "layer-effects",
+    "metal-backend",
+    "metal-wgsl-compiler",
+    "partial-damage",
+    "retained-paint",
+    "wgsl-compiler",
+] }
 anyhow = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
@@ -109,7 +134,7 @@ directories = { workspace = true }
 tr = { workspace = true }
 jiff = { workspace = true }
 image = { workspace = true }
-# Rune already uses resvg. Render the app mark with its established alpha rounding.
+# Render the app mark with its established alpha rounding.
 resvg = { version = "0.50", default-features = false }
 # Restore native window placement and mode.
 raw-window-handle = "0.6"
@@ -134,6 +159,8 @@ include-po = { workspace = true }
 polib = { workspace = true }
 
 [dev-dependencies]
+# Checks that the custom shaders translate for Metal, Direct3D and Vulkan.
+rune-wgsl = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 # Checks that every catalog covers the template and keeps its placeholders.
 polib = { workspace = true }
 
@@ -144,7 +171,8 @@ winresource = "0.1"
 [features]
 default = []
 # Deterministic native previews and screenshot flags, excluded from releases.
-navidrome-demo = ["odea-core/navidrome-demo"]
+# `rune/devtools` provides the snapshot flags and the accessibility tree as JSON.
+navidrome-demo = ["odea-core/navidrome-demo", "rune/devtools"]
 
 [profile.release]
 lto = "thin"
@@ -173,13 +201,3 @@ debug = 0
 opt-level = 1
 debug = 0
 
-[patch.crates-io]
-# Rune builds against its own patched copies of these crates in `vendor/`:
-# platform fixes and performance work not in their published releases. A
-# dependency's `[patch]` does not reach the app that depends on it, so repeat
-# them here, at the same revision as `rune` above.
-winit = { git = "https://github.com/anomalyco/rune", rev = "d3613d4cc166ba6753a76b26169d6ca7b0d1ceda" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "d3613d4cc166ba6753a76b26169d6ca7b0d1ceda" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "d3613d4cc166ba6753a76b26169d6ca7b0d1ceda" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "d3613d4cc166ba6753a76b26169d6ca7b0d1ceda" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "d3613d4cc166ba6753a76b26169d6ca7b0d1ceda" }

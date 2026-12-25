@@ -148,7 +148,7 @@ fn a_loaded_larger_cover_supplies_a_smaller_one_without_a_request() {
 
 #[test]
 fn library_options_switch_views_and_restore_the_hidden_sidebar() {
-    let click = rune::accesskit::Action::Click;
+    let click = rune::a11y::Action::Click;
     for flags in ["restored", "restored,light"] {
         let mut rt = runtime("home", flags);
         rt.set_viewport((760., 800.), 2.);
@@ -195,11 +195,7 @@ fn library_options_switch_views_and_restore_the_hidden_sidebar() {
         click_label(&mut rt, "Show sidebar", 0);
         assert!(rt.state.app.presentation.settings.sidebar_visible);
         assert_eq!(rt.state.app.presentation.settings.sidebar_width, width);
-        assert!(rt.accessibility_action(
-            "resize-sidebar",
-            rune::accesskit::Action::Increment,
-            None
-        ));
+        assert!(rt.accessibility_action("resize-sidebar", rune::a11y::Action::Increment, None));
         rt.frame(0.);
         rt.settle_all();
         assert_eq!(
@@ -211,7 +207,7 @@ fn library_options_switch_views_and_restore_the_hidden_sidebar() {
 
 #[test]
 fn library_search_filters_and_clears_without_moving_primary_navigation() {
-    let click = rune::accesskit::Action::Click;
+    let click = rune::a11y::Action::Click;
     let mut rt = runtime("home", "restored");
     let nav = |rt: &Runtime<State>| {
         rt.elements()
@@ -267,7 +263,7 @@ fn library_search_filters_and_clears_without_moving_primary_navigation() {
 #[test]
 fn library_sort_controls_fit_narrow_and_normal_sidebars() {
     use crate::settings::{LibraryShelf, LibrarySort};
-    let click = rune::accesskit::Action::Click;
+    let click = rune::a11y::Action::Click;
     for (viewport, sidebar) in [(760., 210.), (1280., 378.)] {
         for flags in ["restored", "restored,light"] {
             let mut rt = runtime("home", flags);
@@ -397,7 +393,7 @@ fn sidebar_follows_a_played_album_missing_from_the_loaded_pages() {
 #[test]
 fn library_content_cycles_by_click_and_keyboard_without_changing_page_or_search() {
     use crate::settings::LibraryContent;
-    let click = rune::accesskit::Action::Click;
+    let click = rune::a11y::Action::Click;
     let mut rt = runtime("home", "restored,library-filtered");
     let playing = rt.state.app.transport.song().unwrap().id.clone();
     let rows = |rt: &Runtime<State>| {
@@ -415,7 +411,7 @@ fn library_content_cycles_by_click_and_keyboard_without_changing_page_or_search(
         LibraryContent::Playlists
     );
     assert_eq!(rows(&rt), ["shelf-playlist-list1"]);
-    assert!(rt.accessibility_action("library-content", rune::accesskit::Action::Focus, None));
+    assert!(rt.accessibility_action("library-content", rune::a11y::Action::Focus, None));
     rt.frame(0.);
     rt.settle_all();
     rt.key(rune::KeyEvent {
@@ -446,7 +442,7 @@ fn library_content_cycles_by_click_and_keyboard_without_changing_page_or_search(
 #[test]
 fn library_mixed_rows_keep_duplicate_names_and_cross_type_ids_distinct() {
     use crate::settings::{LibraryContent, LibrarySort};
-    let click = rune::accesskit::Action::Click;
+    let click = rune::a11y::Action::Click;
     for grid in [false, true] {
         let mut rt = runtime("home", "restored,library-all");
         rt.set_viewport((1280., 1600.), 2.);
@@ -648,7 +644,7 @@ fn album_discovery_menu_preserves_local_history_and_random_back_navigation() {
     use crate::navidrome::albums::Order;
     let mut rt = runtime("albums", "restored");
     let history = rt.state.app.presentation.recent_contexts.clone();
-    assert!(rt.accessibility_action("album-order", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("album-order", rune::a11y::Action::Click, None));
     click_label(&mut rt, "Random selection", 0);
     assert_eq!(
         rt.state.app.presentation.page(),
@@ -682,7 +678,7 @@ fn album_discovery_menu_preserves_local_history_and_random_back_navigation() {
     );
     assert_eq!(history, rt.state.app.presentation.recent_contexts);
     assert!(rt.state.app.transport.paused);
-    assert!(rt.accessibility_action("page-refresh", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("page-refresh", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(
         rt.state.app.presentation.page(),
@@ -787,7 +783,7 @@ fn browse_genres_keep_exact_names_and_compilation_tracks_without_albums() {
         rt.update(|s, tx| s.dispatch(Action::Back, tx));
         click_label(&mut rt, "Compilation only", 0);
         assert!(!rt.state.app.page_songs().unwrap().is_empty());
-        assert!(rt.accessibility_action("browse-tab-Albums", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("browse-tab-Albums", rune::a11y::Action::Click, None));
         rt.frame(0.);
         rt.settle_all();
         assert!(rt.state.app.browse.current().unwrap().albums().is_empty());
@@ -817,7 +813,7 @@ fn browse_retry_retains_tracks_and_song_menu_opens_its_album() {
     });
     rt.frame(0.);
     rt.settle_all();
-    assert!(rt.accessibility_action("go-to-album", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("go-to-album", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert!(matches!(rt.state.app.presentation.page(), Page::Album(_)));
     rt.update(|s, tx| {
@@ -846,7 +842,7 @@ fn home_navigation_keeps_restored_playback_and_opens_recent_collections() {
             .unwrap()
             .key
             .unwrap();
-        assert!(rt.accessibility_action(&recent, rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action(&recent, rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(matches!(
             rt.state.app.presentation.page(),
@@ -1016,7 +1012,7 @@ fn home_expands_a_large_playlist_library_with_bounded_mounted_rows() {
     });
     rt.frame(0.);
     rt.settle_all();
-    assert!(rt.accessibility_action("home-expand-0", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("home-expand-0", rune::a11y::Action::Click, None));
     rt.frame(0.);
     rt.settle_all();
     assert!(rt.state.home_expanded[0]);
@@ -1079,7 +1075,7 @@ fn home_refresh_failure_retains_cards_and_retry_recovers() {
             .iter()
             .any(|e| e.key.as_deref() == Some("playlist-list0"))
     );
-    assert!(rt.accessibility_action("page-refresh", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("page-refresh", rune::a11y::Action::Click, None));
     rt.frame(0.);
     rt.settle_all();
     assert!(
@@ -1102,11 +1098,7 @@ fn collection_shuffle_and_repeat_controls_keep_the_playing_context_and_position(
         let occurrence = rt.state.app.transport.queue.current().unwrap().id;
         let position = rt.state.app.transport.position;
         let generation = rt.state.app.transport.generation;
-        assert!(rt.accessibility_action(
-            "collection-shuffle",
-            rune::accesskit::Action::Click,
-            None
-        ));
+        assert!(rt.accessibility_action("collection-shuffle", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(rt.state.app.transport.queue.shuffled());
         let order: Vec<_> = rt
@@ -1119,7 +1111,7 @@ fn collection_shuffle_and_repeat_controls_keep_the_playing_context_and_position(
             .map(|e| e.id)
             .collect();
         for mode in [RepeatMode::Context, RepeatMode::Track, RepeatMode::Off] {
-            assert!(rt.accessibility_action("player-repeat", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("player-repeat", rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert_eq!(rt.state.app.transport.repeat, mode);
             assert_eq!(rt.state.app.playing_album.as_ref().unwrap().id, context);
@@ -1160,7 +1152,7 @@ fn queue_reflows_only_while_open_and_preserves_browsing_on_close() {
             };
             let before = album(&rt).unwrap();
             let generation = rt.state.app.transport.generation;
-            assert!(rt.accessibility_action("queue-toggle", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("queue-toggle", rune::a11y::Action::Click, None));
             rt.frame(0.);
             rt.settle_all();
             let panel = rt
@@ -1172,7 +1164,7 @@ fn queue_reflows_only_while_open_and_preserves_browsing_on_close() {
             assert!(panel[0] >= 0. && panel[0] + panel[2] <= width + 1.);
             assert_eq!(album(&rt).is_none(), width < 1060.);
             assert_eq!(rt.state.app.transport.generation, generation);
-            assert!(rt.accessibility_action("queue-close", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("queue-close", rune::a11y::Action::Click, None));
             rt.frame(0.);
             rt.settle_all();
             assert_eq!(album(&rt).unwrap(), before);
@@ -1197,13 +1189,9 @@ fn queue_selection_follows_duplicate_occurrences_through_menu_moves_and_play() {
     rt.frame(0.);
     rt.settle_all();
     let id = rt.state.app.transport.queue.upcoming()[1].id;
-    assert!(rt.accessibility_action(
-        &format!("queue-more-{id}"),
-        rune::accesskit::Action::Click,
-        None
-    ));
+    assert!(rt.accessibility_action(&format!("queue-more-{id}"), rune::a11y::Action::Click, None));
     rt.frame(0.);
-    assert!(rt.accessibility_action("queue-move--1", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("queue-move--1", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.queue_selected, Some(id));
     assert_eq!(rt.state.app.transport.queue.upcoming()[0].id, id);
@@ -1215,7 +1203,7 @@ fn queue_selection_follows_duplicate_occurrences_through_menu_moves_and_play() {
     let remaining = rt.state.app.transport.queue.upcoming()[0].id;
     assert!(rt.accessibility_action(
         &format!("queue-play-{remaining}"),
-        rune::accesskit::Action::Click,
+        rune::a11y::Action::Click,
         None
     ));
     rt.frame(0.);
@@ -1328,11 +1316,7 @@ fn playlist_editor_uses_displayed_selection_order_and_marks_readonly_destination
                 .get()
                 .unwrap();
             assert!(!rt.state.app.playlist_destination_writable(&destinations[2]));
-            assert!(rt.accessibility_action(
-                "destination-list0",
-                rune::accesskit::Action::Click,
-                None
-            ));
+            assert!(rt.accessibility_action("destination-list0", rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert!(
                 rt.state
@@ -1342,7 +1326,7 @@ fn playlist_editor_uses_displayed_selection_order_and_marks_readonly_destination
                     .selected
                     .contains("list0")
             );
-            assert!(rt.accessibility_action("playlist-add", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("playlist-add", rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert_eq!(rt.state.app.presentation.navidrome_playlists.jobs.len(), 1);
         }
@@ -1362,7 +1346,7 @@ fn playlist_browser_opens_same_named_items_by_id_and_play_starts_at_the_top() {
                 &Page::Playlist(super::super::encode("list2"))
             );
             assert_eq!(rt.state.app.transport.generation, generation);
-            assert!(rt.accessibility_action("playlist-play", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("playlist-play", rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert_eq!(rt.state.app.transport.queue.context_index(), Some(0));
             assert!(!rt.state.app.transport.paused);
@@ -1423,7 +1407,7 @@ fn playlist_browser_reuses_album_card_geometry_and_virtualizes_large_grids() {
             );
             assert!(playlists.accessibility_action(
                 "playlist-card-play-list1",
-                rune::accesskit::Action::Click,
+                rune::a11y::Action::Click,
                 None
             ));
             playlists.frame(0.);
@@ -1515,7 +1499,7 @@ fn playlist_uses_album_selection_sorting_and_pause_without_losing_duplicate_occu
         ["other", "dup", "dup", "tail"]
     );
     let generation = rt.state.app.transport.generation;
-    assert!(rt.accessibility_action("playlist-play", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("playlist-play", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert!(rt.state.app.transport.paused);
     assert_eq!(rt.state.app.transport.generation, generation);
@@ -1563,7 +1547,7 @@ fn album_and_playlist_share_header_table_and_play_control_geometry() {
     }
 }
 
-fn named<'a>(tree: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
+fn named<'a>(tree: &'a rune::rune_json::Value, name: &str) -> Option<&'a rune::rune_json::Value> {
     if tree["name"] == name {
         return Some(tree);
     }
@@ -1641,7 +1625,7 @@ fn album_play_button_pauses_without_restarting_the_selected_song() {
     let generation = rt.state.app.transport.generation;
     let index = rt.state.app.transport.queue.context_index();
     let paused = rt.state.app.transport.paused;
-    assert!(rt.accessibility_action("album-play", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("album-play", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.transport.generation, generation);
     assert_eq!(rt.state.app.transport.queue.context_index(), index);
@@ -1774,7 +1758,7 @@ fn restored_player_uses_the_existing_play_control_and_preserves_position_on_resu
         let occurrence = rt.state.app.transport.queue.current().unwrap().id;
         assert!(rt.state.app.transport.paused);
         assert_eq!(rt.state.app.transport.position, 83.0);
-        assert!(rt.accessibility_action("toggle", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("toggle", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(!rt.state.app.transport.paused);
         assert_eq!(rt.state.app.transport.position, 83.0);
@@ -1799,7 +1783,7 @@ fn timed_lyrics_seek_once_keep_pause_and_manual_scroll_stops_following() {
         assert!(rt.state.lyrics_view.following.get());
         let generation = rt.state.app.transport.generation;
         let paused = rt.state.app.transport.paused;
-        assert!(rt.accessibility_action("lyric-8", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("lyric-8", rune::a11y::Action::Click, None));
         rt.frame(0.);
         rt.settle_all();
         assert_eq!(rt.state.app.transport.position, 80.0);
@@ -1829,7 +1813,7 @@ fn timed_lyrics_seek_once_keep_pause_and_manual_scroll_stops_following() {
         rt.frame(0.);
         rt.settle_all();
         assert_eq!(rt.state.lyrics_view.viewport.get().offset[1], offset);
-        assert!(rt.accessibility_action("lyrics-follow", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("lyrics-follow", rune::a11y::Action::Click, None));
         rt.frame(0.);
         rt.settle_all();
         assert!(rt.state.lyrics_view.following.get());
@@ -1869,11 +1853,11 @@ fn lyric_states_and_large_mixed_direction_text_use_the_same_native_panel() {
                     < 100
             );
         }
-        assert!(rt.accessibility_action("queue-toggle", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("queue-toggle", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(!rt.state.app.lyrics.enabled);
         assert!(rt.state.queue_open);
-        assert!(rt.accessibility_action("lyrics-toggle", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("lyrics-toggle", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(rt.state.app.lyrics.enabled);
         assert!(!rt.state.queue_open);
@@ -1907,7 +1891,7 @@ fn word_lyrics_follow_audible_position_through_pause_seek_and_opt_out() {
             "Follow should center a wrapped current line"
         );
         assert!(rt.state.app.transport.paused);
-        assert!(rt.accessibility_action("lyric-8", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("lyric-8", rune::a11y::Action::Click, None));
         rt.frame(0.);
         rt.settle_all();
         assert_eq!(rt.state.lyric_words().collect::<Vec<_>>(), [0]);
@@ -1944,11 +1928,7 @@ fn word_lyrics_follow_audible_position_through_pause_seek_and_opt_out() {
         });
         rt.frame(0.);
         rt.settle_all();
-        assert!(rt.accessibility_action(
-            "lyrics-provider-toggle",
-            rune::accesskit::Action::Click,
-            None
-        ));
+        assert!(rt.accessibility_action("lyrics-provider-toggle", rune::a11y::Action::Click, None));
         rt.frame(0.);
         rt.settle_all();
         assert!(!rt.state.app.presentation.settings.lrclib_lyrics);
@@ -1979,7 +1959,7 @@ fn rating_menus_are_labelled_keyboard_controls_shared_across_views() {
                 .iter()
                 .any(|e| e.label.as_deref() == Some("Rate 4 out of 5"))
         );
-        assert!(rt.accessibility_action("rating-4", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("rating-4", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.app.ratings.value(&uri), Some(4));
         rt.update(|s, _| {
@@ -2004,7 +1984,7 @@ fn rating_menus_are_labelled_keyboard_controls_shared_across_views() {
                 element.rect
             );
         }
-        assert!(rt.accessibility_action("rating-clear", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("rating-clear", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.app.ratings.value(&uri), Some(0));
     }
@@ -2015,15 +1995,15 @@ fn scrobbling_switch_cancels_reports_and_failures_do_not_interrupt_playback() {
     let mut rt = runtime("settings", "restored,scrobble-error");
     let position = rt.state.app.transport.position;
     let paused = rt.state.app.transport.paused;
-    assert!(rt.accessibility_action("scrobble-retry-1", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("scrobble-retry-1", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert!(rt.state.app.scrobbles.failures.is_empty());
     assert_eq!(rt.state.app.transport.position, position);
     assert_eq!(rt.state.app.transport.paused, paused);
-    assert!(rt.accessibility_action("scrobbling-toggle", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("scrobbling-toggle", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert!(!rt.state.app.presentation.settings.scrobbling);
-    assert!(rt.accessibility_action("scrobbling-toggle", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("scrobbling-toggle", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert!(rt.state.app.presentation.settings.scrobbling);
     let mut rt = runtime("settings", "restored,scrobble-uncertain");
@@ -2032,14 +2012,14 @@ fn scrobbling_switch_cancels_reports_and_failures_do_not_interrupt_playback() {
             .iter()
             .any(|e| e.key.as_deref() == Some("scrobble-retry-1"))
     );
-    assert!(rt.accessibility_action("scrobble-dismiss-1", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("scrobble-dismiss-1", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert!(rt.state.app.scrobbles.failures.is_empty());
 }
 
 #[test]
 fn administrator_playlist_setting_updates_the_sidebar_and_page_and_is_hidden_from_other_accounts() {
-    let click = rune::accesskit::Action::Click;
+    let click = rune::a11y::Action::Click;
     let has = |rt: &Runtime<State>, key: &str| {
         rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
     };
@@ -2088,17 +2068,13 @@ fn autoplay_controls_clear_suggestions_and_cancel_pending_reads_in_both_layouts(
             let current = rt.state.app.transport.queue.current().unwrap().id;
             assert!(rt.accessibility_action(
                 "queue-clear-automatic",
-                rune::accesskit::Action::Click,
+                rune::a11y::Action::Click,
                 None
             ));
             rt.frame(0.);
             assert_eq!(rt.state.app.transport.queue.automatic_len(), 0);
             assert_eq!(rt.state.app.transport.queue.current().unwrap().id, current);
-            assert!(rt.accessibility_action(
-                "autoplay-toggle",
-                rune::accesskit::Action::Click,
-                None
-            ));
+            assert!(rt.accessibility_action("autoplay-toggle", rune::a11y::Action::Click, None));
             rt.frame(0.);
             assert!(!rt.state.app.preferences.autoplay);
             let mut rt = runtime("album:alb0", &format!("restored,{theme},autoplay-loading"));
@@ -2110,7 +2086,7 @@ fn autoplay_controls_clear_suggestions_and_cancel_pending_reads_in_both_layouts(
             assert!(rt.state.app.playback_loading());
             assert!(rt.accessibility_action(
                 "queue-clear-autoplay",
-                rune::accesskit::Action::Click,
+                rune::a11y::Action::Click,
                 None
             ));
             rt.frame(0.);
@@ -2147,7 +2123,7 @@ fn discover_groups_navigation_without_interrupting_playback_or_back_history() {
                     .iter()
                     .any(|e| e.key.as_deref() == Some("discover-tabs"))
             );
-            assert!(rt.accessibility_action("nav-Discover", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("nav-Discover", rune::a11y::Action::Click, None));
             rt.frame(0.);
             rt.settle_all();
             assert_eq!(rt.state.app.presentation.page(), &Page::Albums);
@@ -2173,7 +2149,7 @@ fn discover_groups_navigation_without_interrupting_playback_or_back_history() {
                 }
                 assert!(rt.accessibility_action(
                     &format!("discover-{title}"),
-                    rune::accesskit::Action::Click,
+                    rune::a11y::Action::Click,
                     None
                 ));
                 rt.frame(0.);
@@ -2183,11 +2159,7 @@ fn discover_groups_navigation_without_interrupting_playback_or_back_history() {
                 assert_eq!(rt.state.app.transport.position, position);
                 assert!(rt.state.app.transport.paused);
             }
-            assert!(rt.accessibility_action(
-                "discover-Songs",
-                rune::accesskit::Action::Click,
-                None
-            ));
+            assert!(rt.accessibility_action("discover-Songs", rune::a11y::Action::Click, None));
             rt.frame(0.);
             rt.update(|_, tx| tx.scroll_to_y("page", 400.));
             rt.frame(0.);
@@ -2248,7 +2220,7 @@ fn discover_artists_open_their_page_without_playing_and_back_returns() {
                 let [x, _, w, _] = card.rect;
                 assert!(x >= 0. && x + w <= width + 1., "{:?}", card.rect);
             }
-            assert!(rt.accessibility_action("artist-art0", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("artist-art0", rune::a11y::Action::Click, None));
             rt.frame(0.);
             rt.settle_all();
             assert_eq!(
@@ -2315,11 +2287,7 @@ fn streaming_quality_menu_preserves_pause_and_fits_both_settings_layouts() {
             rt.settle_all();
             let position = rt.state.app.transport.position;
             assert!(rt.state.app.transport.paused);
-            assert!(rt.accessibility_action(
-                "streaming-quality",
-                rune::accesskit::Action::Click,
-                None
-            ));
+            assert!(rt.accessibility_action("streaming-quality", rune::a11y::Action::Click, None));
             click_label(&mut rt, "MP3 · 128 kbps", 0);
             assert_eq!(
                 rt.state.app.preferences.streaming_quality,
@@ -2348,19 +2316,11 @@ fn cache_controls_keep_playback_and_match_both_settings_layouts() {
             rt.settle_all();
             let position = rt.state.app.transport.position;
             assert!(!rt.state.app.preferences.audio_cache.enabled);
-            assert!(rt.accessibility_action(
-                "audio-cache-toggle",
-                rune::accesskit::Action::Click,
-                None
-            ));
+            assert!(rt.accessibility_action("audio-cache-toggle", rune::a11y::Action::Click, None));
             rt.frame(0.);
             rt.settle_all();
             assert!(rt.state.app.preferences.audio_cache.enabled);
-            assert!(rt.accessibility_action(
-                "audio-cache-limit",
-                rune::accesskit::Action::Click,
-                None
-            ));
+            assert!(rt.accessibility_action("audio-cache-limit", rune::a11y::Action::Click, None));
             click_label(&mut rt, "512 MiB", 0);
             assert_eq!(rt.state.app.preferences.audio_cache.limit_mib, 512);
             rt.update(|s, _| s.app.audio_cache.bytes = 1000);
@@ -2510,30 +2470,26 @@ fn downloads_keep_four_destinations_and_reuse_collection_playback() {
         rt.set_viewport((760., 800.), 2.);
         rt.frame(0.);
         rt.settle_all();
-        assert!(rt.accessibility_action(
-            "home-downloads-manage",
-            rune::accesskit::Action::Click,
-            None
-        ));
+        assert!(rt.accessibility_action("home-downloads-manage", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.app.presentation.page(), &Page::Downloads);
         let key = format!(
             "download-open-{}",
             crate::navidrome::downloads::Kind::Album.key("alb0")
         );
-        assert!(rt.accessibility_action(&key, rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action(&key, rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(matches!(
             rt.state.app.presentation.page(),
             Page::Download(_)
         ));
         assert_eq!(rt.state.app.page_songs().unwrap().len(), 12);
-        assert!(rt.accessibility_action("download-play", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("download-play", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert_eq!(rt.state.app.transport.song().unwrap().id, "trk0");
         assert!(!rt.state.app.transport.paused);
         let playing = rt.state.app.transport.song().unwrap().id.clone();
-        assert!(rt.accessibility_action("download-remove", rune::accesskit::Action::Click, None));
+        assert!(rt.accessibility_action("download-remove", rune::a11y::Action::Click, None));
         rt.frame(0.);
         assert!(rt.state.app.page_songs().unwrap().is_empty());
         assert_eq!(rt.state.app.transport.song().unwrap().id, playing);
@@ -2546,11 +2502,7 @@ fn offline_home_and_empty_downloads_offer_manage_and_reconnect() {
     rt.frame(0.);
     rt.settle_all();
     assert!(rt.state.app.offline());
-    assert!(rt.accessibility_action(
-        "home-downloads-manage",
-        rune::accesskit::Action::Click,
-        None
-    ));
+    assert!(rt.accessibility_action("home-downloads-manage", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &Page::Downloads);
     assert!(
@@ -2649,7 +2601,7 @@ fn exclusion_settings_keep_the_rendered_list_bounded_and_reveal_later_rows() {
             .count()
     };
     assert_eq!(rows(&rt), 8);
-    assert!(rt.accessibility_action("exclusions-next", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("exclusions-next", rune::a11y::Action::Click, None));
     rt.frame(0.);
     settle(&mut rt);
     assert_eq!(rows(&rt), 8);
@@ -2765,7 +2717,7 @@ fn playlist_track_menu_opens_its_album_and_primary_artist() {
     let key = rt.state.table.key(0).to_owned();
     secondary_click(&mut rt, &key);
     assert!(has_key(&rt, "go-to-album") && has_key(&rt, "go-to-artist"));
-    assert!(rt.accessibility_action("go-to-album", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("go-to-album", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &album);
     assert!(rt.state.favorite_menu.is_none());
@@ -2773,7 +2725,7 @@ fn playlist_track_menu_opens_its_album_and_primary_artist() {
     let mut rt = runtime("playlist:list0", "restored");
     let key = rt.state.table.key(0).to_owned();
     secondary_click(&mut rt, &key);
-    assert!(rt.accessibility_action("go-to-artist", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("go-to-artist", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &artist);
     assert!(rt.state.favorite_menu.is_none());
@@ -2790,7 +2742,7 @@ fn album_page_track_menu_omits_go_to_album_but_opens_the_artist() {
     secondary_click(&mut rt, &key);
     assert!(!has_key(&rt, "go-to-album"));
     assert!(has_key(&rt, "go-to-artist"));
-    assert!(rt.accessibility_action("go-to-artist", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("go-to-artist", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &artist);
 
@@ -2815,7 +2767,7 @@ fn album_tile_menu_opens_the_primary_artist() {
     secondary_click(&mut rt, "album-alb0");
     assert!(rt.state.favorite_menu.is_some());
     assert!(!has_key(&rt, "go-to-album"));
-    assert!(rt.accessibility_action("go-to-artist", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("go-to-artist", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &artist);
 }
@@ -2836,7 +2788,7 @@ fn player_bar_track_menu_opens_the_album_and_primary_artist() {
     rt.frame(0.);
     rt.settle_all();
     assert!(has_key(&rt, "go-to-album") && has_key(&rt, "go-to-artist"));
-    assert!(rt.accessibility_action("go-to-album", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("go-to-album", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &album);
 }
@@ -2858,7 +2810,7 @@ fn queue_menu_opens_the_track_album_and_primary_artist() {
         .unwrap();
     let album = Page::Album(super::super::encode(song.album_id.as_deref().unwrap()));
     let artist = Page::Artist(super::super::encode(song.credits.ids().next().unwrap()));
-    assert!(rt.accessibility_action("queue-go-to-album", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("queue-go-to-album", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &album);
     assert!(rt.state.queue_menu.is_none());
@@ -2866,7 +2818,7 @@ fn queue_menu_opens_the_track_album_and_primary_artist() {
     rt.update(|s, _| s.queue_menu = Some(id));
     rt.frame(0.);
     rt.settle_all();
-    assert!(rt.accessibility_action("queue-go-to-artist", rune::accesskit::Action::Click, None));
+    assert!(rt.accessibility_action("queue-go-to-artist", rune::a11y::Action::Click, None));
     rt.frame(0.);
     assert_eq!(rt.state.app.presentation.page(), &artist);
     assert!(rt.state.queue_menu.is_none());
@@ -2950,7 +2902,7 @@ fn tracklist_styles_choose_cover_rows_and_leave_album_pages_plain() {
 #[test]
 fn tracklist_style_chips_switch_the_setting() {
     use crate::settings::TracklistStyle;
-    let click = rune::accesskit::Action::Click;
+    let click = rune::a11y::Action::Click;
     let mut rt = runtime("settings", "appearance");
     assert_eq!(
         rt.state.app.presentation.settings.tracklist_style,
@@ -2989,7 +2941,7 @@ fn player_bar_star_stays_beside_a_long_credit_at_narrow_widths() {
             });
             rt.frame(0.);
             rt.settle_all();
-            assert!(rt.accessibility_action("playlist-play", rune::accesskit::Action::Click, None));
+            assert!(rt.accessibility_action("playlist-play", rune::a11y::Action::Click, None));
             rt.frame(0.);
             settle(&mut rt);
             assert_eq!(rt.state.app.transport.song().unwrap().id, "long");
