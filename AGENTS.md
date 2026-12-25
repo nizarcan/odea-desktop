@@ -146,6 +146,16 @@ mise or mbx.
   and the store already shares compiled outputs.
 - Never vary `codegen-units` or other compiler flags per agent. Each variant
   is a separate cache entry and fills the disk.
+- While iterating, run clippy and tests with `--all-features` only. The default
+  feature set is a second copy of every build and its incremental state. Run
+  the default-feature pass once, before committing.
+- Narrow a test run with a name filter, not `-p`. Selecting one package changes
+  the enabled dependency features, so Cargo builds a second set of dependencies.
+- Build scripts must not write absolute paths into `OUT_DIR` files. A checkout
+  path in generated source stops worktrees sharing that crate and every crate
+  above it.
+- Do not run release builds in parallel worktrees. Rune, Odea and the final
+  link compile one after another and take minutes.
 - Do not `cargo clean` to save space. `mbx gc --dry-run` previews collection
   and `mbx gc` runs it now; `mbx cache stats` shows what is held.
 - When a build is colder than expected, `mbx explain --last` says what missed
